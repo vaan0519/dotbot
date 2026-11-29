@@ -1,0 +1,25 @@
+name: dotbot
+description: "DotBot — think, plan and let your on-device AI agent do it."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # On-device AI (formerly flutter_gemma). Core + the LiteRT-LM engine (.litertlm models, Android + iOS).
+  flutter_edge_ai: ^2.3.2
+  flutter_edge_ai_litertlm: ^1.13.2
+  http: ^1.2.2
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  flutter_secure_storage: ^9.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
