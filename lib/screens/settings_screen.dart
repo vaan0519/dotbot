@@ -1,5 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../agent/tools.dart';
 import '../ai/ai_service.dart';
 import '../ai/gemini_ai.dart';
 import '../ai/model_catalog.dart';
@@ -14,21 +18,10 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final _key = TextEditingController(text: ai.geminiKey);
-  late final _model = TextEditingController(text: ai.geminiModel);
-  bool showKey = false;
   bool testing = false;
   String? testResult;
 
-  @override
-  void dispose() {
-    _key.dispose();
-    _model.dispose();
-    super.dispose();
-  }
-
   Future<void> _test() async {
-    await ai.setGemini(key: _key.text, model: _model.text);
     if (!ai.isReady) {
       setState(() => testResult = 'No AI is set up yet.');
       return;
@@ -60,72 +53,454 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SectionLabel('Now answering'),
               const SizedBox(height: 4),
               Text(ai.activeLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<AiProvider>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: AiProvider.auto, label: Text('Auto')),
+                    ButtonSegment(value: AiProvider.local, label: Text('On-device')),
+                    ButtonSegment(value: AiProvider.gemini, label: Text('Gemini')),
+                  ],
+                  selected: {ai.provider},
+                  onSelectionChanged: (s) => ai.setProvider(s.first),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text('Auto uses Gemini when you have added a key, otherwise the on-device model.',
+                  style: TextStyle(fontSize: 12, color: C.muted)),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: testing ? null : _test,
+                child: testing
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Test the AI'),
+              ),
+              if (testResult != null) ...[
+                const SizedBox(height: 8),
+                SelectableText(testResult!, style: const TextStyle(fontSize: 13, height: 1.4)),
+              ],
             ]),
           ),
-          const SizedBox(height: 16),
-          const SectionLabel('Which AI to use'),
-          const SizedBox(height: 6),
-          SegmentedButton<AiProvider>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: AiProvider.auto, label: Text('Auto')),
-              ButtonSegment(value: AiProvider.local, label: Text('On-device')),
-              ButtonSegment(value: AiProvider.gemini, label: Text('Gemini')),
-            ],
-            selected: {ai.provider},
-            onSelectionChanged: (s) => ai.setProvider(s.first),
-          ),
-          const SizedBox(height: 6),
-          const Text('Auto uses Gemini when you have added a key, otherwise the on-device model.',
-              style: TextStyle(fontSize: 12, color: C.muted)),
           const SizedBox(height: 22),
-          const SectionLabel('On-device model (private, free, works offline)'),
+          const SectionLabel('On-device AI (private, free, works offline)'),
           const SizedBox(height: 8),
-          for (final m in LocalModels.all) _ModelTile(m),
+          const ModelSection(),
+          const SizedBox(height: 22),
+          const SectionLabel('Gemini API (bring your own key)'),
+          const SizedBox(height: 8),
+          const GeminiSection(),
+          const SizedBox(height: 22),
+          const SectionLabel('Email (for the "Read email" skill)'),
+          const SizedBox(height: 8),
+          const EmailSection(),
+          const SizedBox(height: 22),
+          const SectionLabel('Data'),
+          const SizedBox(height: 8),
+          Card2(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Everything stays on this phone. Load the demo tasks, skills and past runs to try every feature.',
+                  style: TextStyle(fontSize: 13, color: C.muted)),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () async {
+                  final ok = await _confirm(context, 'Load demo data?', 'This replaces your thoughts, tasks and own skills with the demo set.');
+                  if (!ok) return;
+                  store.loadDemo();
+                  if (context.mounted) toast(context, 'Demo data loaded.');
+                },
+                child: const Text('Load demo data'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  final ok = await _confirm(context, 'Clear all data?', 'Deletes all thoughts, tasks and your own skills.');
+                  if (!ok) return;
+                  store.clearAll();
+                  if (context.mounted) toast(context, 'All data cleared.');
+                },
+                child: const Text('Clear all data', style: TextStyle(color: C.bad)),
+              ),
+            ]),
+          ),
+        ]),
+      );
+    });
+  }
+}
+
+Future<bool> _confirm(BuildContext context, String title, String body) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('OK')),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+String _gb(double bytes) => (bytes / 1e9).toStringAsFixed(1);
+
+// =====================================================================
+// On-device model: download / import / delete (like LifePilot)
+// =====================================================================
+
+class ModelSection extends StatelessWidget {
+  const ModelSection({super.key});
+
+  Future<void> _import(BuildContext context) async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.any);
+    final f = res?.files.firstOrNull;
+    if (f == null || f.path == null) return;
+    await ai.importFile(f.path!, f.name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBuilder(builder: (context) {
+      final d = ai.device;
+      return Card2(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (d.known)
+            Text('This phone: ${d.ramGb.toStringAsFixed(0)} GB memory · ${d.freeGb.toStringAsFixed(1)} GB free',
+                style: const TextStyle(fontSize: 12, color: C.muted)),
+          const SizedBox(height: 10),
+          ..._body(context),
           if (ai.localError != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(ai.localError!, style: const TextStyle(color: C.bad, fontSize: 12)),
           ],
-          const SizedBox(height: 22),
-          const SectionLabel('Gemini API key (bring your own)'),
+        ]),
+      );
+    });
+  }
+
+  List<Widget> _body(BuildContext context) {
+    switch (ai.localState) {
+      case LocalState.ready:
+        return [
+          Row(children: [
+            const Icon(Icons.check_circle, color: C.ok, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${ai.readyName ?? 'Model'} is ready on this phone',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          const Text('Runs offline. Nothing you type leaves the phone.', style: TextStyle(fontSize: 12, color: C.muted)),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () async {
+              final ok = await _confirm(context, 'Delete ${ai.readyName}?',
+                  'Frees the space on this phone. You can download a different model afterwards.');
+              if (ok) await ai.deleteLocal();
+            },
+            child: const Text('Delete model'),
+          ),
+        ];
+      case LocalState.downloading:
+        final m = ai.downloading!;
+        final done = m.sizeBytes * ai.downloadPercent / 100;
+        return [
+          Text('Downloading ${m.name}…', style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          TextField(
-            controller: _key,
-            obscureText: !showKey,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              hintText: 'Paste your key from Google AI Studio',
-              suffixIcon: IconButton(
-                tooltip: showKey ? 'Hide key' : 'Show key',
-                icon: Icon(showKey ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => showKey = !showKey),
+          LinearProgressIndicator(value: ai.downloadPercent <= 0 ? null : ai.downloadPercent / 100, color: C.accent),
+          const SizedBox(height: 6),
+          Text('${ai.downloadPercent}% · ${_gb(done)} of ${_gb(m.sizeBytes.toDouble())} GB',
+              style: const TextStyle(fontSize: 12, color: C.muted)),
+          const SizedBox(height: 4),
+          const Text('You can leave the app; Android keeps downloading in the background.',
+              style: TextStyle(fontSize: 12, color: C.muted)),
+          TextButton(onPressed: ai.cancelDownload, child: const Text('Cancel download')),
+        ];
+      case LocalState.none:
+      case LocalState.failed:
+        final rec = ai.device.recommended();
+        return [
+          const Text('Pick a model to download. Bigger models give better answers and plans.',
+              style: TextStyle(fontSize: 13)),
+          const SizedBox(height: 10),
+          for (final m in LocalModels.all) _ModelRow(m, recommended: m == rec),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Download on Wi‑Fi only'),
+            value: ai.wifiOnly,
+            onChanged: ai.setWifiOnly,
+          ),
+          TextButton(
+            onPressed: ai.importing ? null : () => _import(context),
+            child: Text(ai.importing ? 'Copying the model…' : 'Import a file (.litertlm) instead'),
+          ),
+        ];
+    }
+  }
+}
+
+class _ModelRow extends StatelessWidget {
+  final LocalModelInfo m;
+  final bool recommended;
+  const _ModelRow(this.m, {required this.recommended});
+
+  @override
+  Widget build(BuildContext context) {
+    final fits = ai.device.fits(m);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: C.surface2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: recommended ? C.accent : C.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('${m.name} · ${m.sizeLabel}', style: const TextStyle(fontWeight: FontWeight.w600))),
+          if (recommended) const Pill('Recommended', color: C.accent, border: C.accent),
+        ]),
+        const SizedBox(height: 4),
+        Text(m.blurb, style: const TextStyle(fontSize: 12, color: C.muted)),
+        const SizedBox(height: 8),
+        if (!fits)
+          Text('Needs about ${m.minRamGb} GB memory and ${m.sizeLabel} free space.',
+              style: const TextStyle(fontSize: 12, color: C.muted))
+        else if (m.url == null)
+          const Text('Not downloadable yet (Gemma licence). Use "Import a file" below.',
+              style: TextStyle(fontSize: 12, color: C.muted))
+        else
+          FilledButton.tonal(
+            onPressed: ai.downloading != null ? null : () => ai.download(m),
+            child: Text('Download (${m.sizeLabel})'),
+          ),
+      ]),
+    );
+  }
+}
+
+// =====================================================================
+// Gemini keys (like ClipChop): open AI Studio, auto-paste, several keys
+// =====================================================================
+
+class GeminiSection extends StatefulWidget {
+  const GeminiSection({super.key});
+
+  @override
+  State<GeminiSection> createState() => _GeminiSectionState();
+}
+
+class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserver {
+  final _key = TextEditingController();
+  bool validating = false;
+  bool autoDetected = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkClipboard();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _key.dispose();
+    super.dispose();
+  }
+
+  // Auto-detects a key when the user comes back from AI Studio.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkClipboard();
+  }
+
+  Future<void> _checkClipboard() async {
+    await Future.delayed(const Duration(milliseconds: 500));
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      final looksLikeKey = RegExp(r'^\S{30,}$').hasMatch(text);
+      if (looksLikeKey && !ai.geminiKeys.contains(text) && mounted && _key.text != text) {
+        setState(() {
+          _key.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+          autoDetected = true;
+          error = null;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openAiStudio() async {
+    final uri = Uri.parse('https://aistudio.google.com/app/apikey');
+    try {
+      // In-app browser: when it's closed, the copied key is picked up automatically.
+      await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    } catch (_) {
+      if (mounted) toast(context, 'Could not open the browser. Visit aistudio.google.com/app/apikey.');
+    }
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) return;
+    setState(() {
+      _key.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+      autoDetected = false;
+      error = null;
+    });
+  }
+
+  Future<void> _add() async {
+    setState(() {
+      validating = true;
+      error = null;
+    });
+    final err = await ai.addGeminiKey(_key.text);
+    if (!mounted) return;
+    setState(() {
+      validating = false;
+      error = err;
+      if (err == null) {
+        _key.clear();
+        autoDetected = false;
+      }
+    });
+    if (err == null) toast(context, 'Gemini connected.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBuilder(builder: (context) {
+      final sel = ai.selectedGeminiModel;
+      return Card2(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text(
+            'DotBot can use your free Gemini API key for smarter plans and skills, with no subscription. '
+            'Calls go straight from this phone to Google.',
+            style: TextStyle(fontSize: 13, color: C.muted, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: C.surface2, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Step 1: Get your free key', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 4),
+              const Text('Create a key in 1 click with your Google account, then tap Copy.',
+                  style: TextStyle(fontSize: 12, color: C.muted)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(side: const BorderSide(color: C.accent), foregroundColor: C.accent),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('Open Google AI Studio', style: TextStyle(fontWeight: FontWeight.w600)),
+                onPressed: _openAiStudio,
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          const Text('Step 2: Paste API key', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: TextField(
+                controller: _key,
+                autocorrect: false,
+                enableSuggestions: false,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                onChanged: (_) {
+                  if (autoDetected || error != null) {
+                    setState(() {
+                      autoDetected = false;
+                      error = null;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: 'Paste AIzaSy… key here',
+                  errorText: error,
+                  suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close, size: 18, color: C.muted),
+                      onPressed: () => setState(() {
+                        _key.clear();
+                        autoDetected = false;
+                        error = null;
+                      }),
+                    ),
+                    IconButton(
+                      tooltip: 'Paste',
+                      icon: const Icon(Icons.content_paste, size: 18, color: C.accent),
+                      onPressed: _paste,
+                    ),
+                  ]),
+                ),
               ),
             ),
-            onChanged: (v) => ai.setGemini(key: v),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _model,
-            autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Model', hintText: 'gemini-flash-latest'),
-            onChanged: (v) => ai.setGemini(model: v),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'The key is stored in the phone\'s secure storage and sent only to Google. Usage is billed to your Google account.',
-            style: TextStyle(fontSize: 12, color: C.muted),
-          ),
-          const SizedBox(height: 18),
-          OutlinedButton(
-            onPressed: testing ? null : _test,
-            child: testing
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Test the AI'),
-          ),
-          if (testResult != null) ...[
-            const SizedBox(height: 10),
-            Card2(child: SelectableText(testResult!, style: const TextStyle(fontSize: 13, height: 1.4))),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              width: 48,
+              child: IconButton.filledTonal(
+                tooltip: 'Add key',
+                onPressed: validating ? null : _add,
+                icon: validating
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check),
+              ),
+            ),
+          ]),
+          if (autoDetected) ...[
+            const SizedBox(height: 6),
+            const Row(children: [
+              Icon(Icons.check_circle_outline, color: C.ok, size: 14),
+              SizedBox(width: 4),
+              Text('Key auto-detected from clipboard!', style: TextStyle(color: C.ok, fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
+          ],
+          if (ai.geminiKeys.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Saved keys (DotBot moves to the next one when a key hits its limit)',
+                style: TextStyle(fontSize: 12, color: C.muted)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final k in ai.geminiKeys)
+                InputChip(
+                  label: Text(k.length > 15 ? '${k.substring(0, 8)}…${k.substring(k.length - 4)}' : k),
+                  onDeleted: () => ai.removeGeminiKey(k),
+                ),
+            ]),
+            const SizedBox(height: 14),
+            const Text('Model', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              value: sel?.name,
+              isExpanded: true,
+              items: [
+                for (final m in ai.geminiModels)
+                  DropdownMenuItem(value: m.name, child: Text(m.displayName, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) {
+                if (v != null) ai.selectGeminiModel(v);
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Thinking mode'),
+              subtitle: Text(
+                  sel?.supportsThinking == false ? 'Not supported by this model' : 'Better plans and reasoning, slower answers',
+                  style: const TextStyle(fontSize: 12, color: C.muted)),
+              value: ai.thinking && sel?.supportsThinking != false,
+              onChanged: sel?.supportsThinking == false ? null : ai.setThinking,
+            ),
           ],
         ]),
       );
@@ -133,41 +508,145 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _ModelTile extends StatelessWidget {
-  final LocalModelInfo m;
-  const _ModelTile(this.m);
+// =====================================================================
+// Email (IMAP) for the Read email skill
+// =====================================================================
+
+class EmailSection extends StatefulWidget {
+  const EmailSection({super.key});
+
+  @override
+  State<EmailSection> createState() => _EmailSectionState();
+}
+
+class _EmailSectionState extends State<EmailSection> {
+  final _user = TextEditingController();
+  final _pass = TextEditingController();
+  final _host = TextEditingController();
+  final _port = TextEditingController(text: '993');
+  bool saved = false;
+  bool busy = false;
+  String? msg;
+
+  @override
+  void initState() {
+    super.initState();
+    EmailAccount.load().then((a) {
+      if (a == null || !mounted) return;
+      setState(() {
+        saved = true;
+        _user.text = a.user;
+        _host.text = a.host;
+        _port.text = '${a.port}';
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _user.dispose();
+    _pass.dispose();
+    _host.dispose();
+    _port.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final user = _user.text.trim();
+    if (user.isEmpty || _pass.text.isEmpty) {
+      setState(() => msg = 'Enter your email address and app password.');
+      return;
+    }
+    final host = _host.text.trim().isEmpty ? EmailAccount.guessHost(user) : _host.text.trim();
+    final acc = EmailAccount(host, int.tryParse(_port.text) ?? 993, user, _pass.text);
+    setState(() {
+      busy = true;
+      msg = null;
+    });
+    try {
+      await acc.test();
+      await acc.save();
+      setState(() {
+        saved = true;
+        _host.text = host;
+        _pass.clear();
+        msg = 'Connected. The "Read email" skill can now read your inbox.';
+      });
+    } catch (e) {
+      setState(() => msg = 'Could not log in: $e');
+    }
+    if (mounted) setState(() => busy = false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final downloading = ai.downloadingId == m.id;
-    final installed = ai.installed.contains(m.id);
-    final active = ai.localModelId == m.id && ai.localReady;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card2(
-        borderColor: active ? C.accent : C.border,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text('${m.name} · ${m.sizeLabel}', style: const TextStyle(fontWeight: FontWeight.w600)),
-            ),
-            if (active) const Pill('In use', color: C.accent),
-          ]),
-          const SizedBox(height: 4),
-          Text('${m.blurb} Needs about ${m.minRamGb} GB RAM.', style: const TextStyle(fontSize: 12, color: C.muted)),
-          const SizedBox(height: 10),
-          if (downloading) ...[
-            LinearProgressIndicator(value: ai.downloadPercent <= 0 ? null : ai.downloadPercent / 100, color: C.accent),
-            const SizedBox(height: 6),
-            Text('Downloading… ${ai.downloadPercent.toStringAsFixed(0)}%. Keep the app open.',
-                style: const TextStyle(fontSize: 12, color: C.muted)),
-          ] else if (!active)
-            FilledButton.tonal(
-              onPressed: ai.downloadingId != null ? null : () => installed ? ai.useLocal(m) : ai.downloadLocal(m),
-              child: Text(installed ? 'Use this model' : 'Download (${m.sizeLabel})'),
-            ),
+    return Card2(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          saved
+              ? 'Connected as ${_user.text}. Enter a new password to change it.'
+              : 'Read-only access over IMAP. For Gmail, turn on 2-step verification and create an app password.',
+          style: const TextStyle(fontSize: 13, color: C.muted, height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Create a Gmail app password'),
+            onPressed: () => launchUrl(Uri.parse('https://myaccount.google.com/apppasswords'), mode: LaunchMode.inAppBrowserView),
+          ),
+        ),
+        TextField(
+          controller: _user,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          decoration: const InputDecoration(labelText: 'Email address'),
+          onChanged: (v) {
+            if (v.contains('@')) _host.text = EmailAccount.guessHost(v);
+          },
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _pass,
+          obscureText: true,
+          autocorrect: false,
+          decoration: const InputDecoration(labelText: 'App password'),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(flex: 3, child: TextField(controller: _host, decoration: const InputDecoration(labelText: 'IMAP server'))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+                controller: _port, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Port')),
+          ),
         ]),
-      ),
+        const SizedBox(height: 10),
+        FilledButton.tonal(
+          onPressed: busy ? null : _save,
+          child: busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Text(saved ? 'Update & test' : 'Connect & test'),
+        ),
+        if (saved)
+          TextButton(
+            onPressed: () async {
+              await EmailAccount.clear();
+              setState(() {
+                saved = false;
+                _user.clear();
+                _host.clear();
+                msg = 'Email account removed.';
+              });
+            },
+            child: const Text('Remove account', style: TextStyle(color: C.bad)),
+          ),
+        if (msg != null) ...[
+          const SizedBox(height: 6),
+          Text(msg!, style: const TextStyle(fontSize: 12)),
+        ],
+      ]),
     );
   }
 }

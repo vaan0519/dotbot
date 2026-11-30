@@ -66,5 +66,26 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>DotBot uses your location only when a task asks "where am I" or needs directions from here.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>DotBot adds events to your calendar when a task asks it to.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>DotBot adds events to your calendar when a task asks it to.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>DotBot adds events to your calendar when a task asks it to.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>mailto</string>
+		<string>tel</string>
+		<string>sms</string>
+		<string>comgooglemaps</string>
+		<string>maps</string>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 </dict>
 </plist>

@@ -109,6 +109,25 @@ class _SkillScreenState extends State<SkillScreen> {
     if (mounted) setState(() => improving = false);
   }
 
+  static String _example(String type) => switch (type) {
+        'weather' => 'Berlin',
+        'web_search' => 'best ramen in Berlin',
+        'web_read' => 'https://example.com',
+        'wikipedia' => 'Brandenburg Gate',
+        'currency' => '100 EUR to INR',
+        'rss' => 'https://www.tagesschau.de/index~rss2.xml',
+        'open_maps' => 'Museum Island Berlin',
+        'directions' => 'walk to Alexanderplatz',
+        'compose_email' => 'email anna@example.com about Friday dinner',
+        'send_sms' => 'text +491701234567 I am running late',
+        'call' => '+49 30 12345678',
+        'add_calendar' => 'Dentist next Wednesday 10:00 for 45 minutes',
+        'calculator' => '(1299 * 0.19) + 4.5',
+        'save_note' => 'Note: buy milk and coffee',
+        'read_email' => '5 unread',
+        _ => 'example input',
+      };
+
   @override
   Widget build(BuildContext context) {
     final ro = s.builtIn;
@@ -169,26 +188,41 @@ class _SkillScreenState extends State<SkillScreen> {
           const SizedBox(height: 12),
           const SectionLabel('Type'),
           const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            value: s.type,
-            items: const [
-              DropdownMenuItem(value: 'prompt', child: Text('AI follows instructions')),
-              DropdownMenuItem(value: 'web_read', child: Text('Read a web page, then AI')),
-              DropdownMenuItem(value: 'save_note', child: Text('Save a note on the phone')),
-            ],
-            onChanged: ro
-                ? null
-                : (v) {
-                    s.type = v ?? 'prompt';
-                    s.testStatus = 'untested';
-                    store.changed();
-                  },
-          ),
-          if (s.type != 'save_note') ...[
+          if (ro)
+            Card2(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Text(s.type == 'prompt' ? 'AI follows instructions' : 'Built-in tool · ${s.category}'),
+            )
+          else
+            DropdownButtonFormField<String>(
+              value: s.type,
+              items: [
+                const DropdownMenuItem(value: 'prompt', child: Text('AI follows instructions')),
+                const DropdownMenuItem(value: 'web_read', child: Text('Read a web page, then AI')),
+                if (s.type != 'prompt' && s.type != 'web_read')
+                  DropdownMenuItem(value: s.type, child: Text('Tool: ${s.type}')),
+              ],
+              onChanged: (v) {
+                s.type = v ?? 'prompt';
+                if (s.type == 'web_read' && s.params.isEmpty) s.params = 'url: the web address';
+                s.testStatus = 'untested';
+                store.changed();
+              },
+            ),
+          if (s.params.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const SectionLabel('Inputs the AI fills in'),
+            const SizedBox(height: 6),
+            Card2(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Text(s.params, style: const TextStyle(fontSize: 13, height: 1.5)),
+            ),
+          ],
+          if (!ro || s.instructions.isNotEmpty) ...[
             const SizedBox(height: 12),
             const SectionLabel('Instructions'),
             const SizedBox(height: 6),
-            TextField(controller: _ins, readOnly: ro, minLines: 4, maxLines: 14, onChanged: (_) => _sync()),
+            TextField(controller: _ins, readOnly: ro, minLines: ro ? 1 : 4, maxLines: 14, onChanged: (_) => _sync()),
           ],
           const SizedBox(height: 18),
           const SectionLabel('Test'),
@@ -197,7 +231,11 @@ class _SkillScreenState extends State<SkillScreen> {
             controller: _test,
             minLines: 2,
             maxLines: 6,
-            decoration: InputDecoration(hintText: s.type == 'web_read' ? 'A URL, e.g. https://example.com' : 'Example input…'),
+            decoration: InputDecoration(
+              hintText: s.params.isEmpty
+                  ? 'Example input…'
+                  : 'Describe it, e.g. "${_example(s.type)}"',
+            ),
           ),
           const SizedBox(height: 8),
           OutlinedButton(

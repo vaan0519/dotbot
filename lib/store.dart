@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'agent/builtin_skills.dart';
+import 'demo_data.dart';
 import 'models.dart';
 
 /// All app data, kept in one JSON file on the phone. No backend.
@@ -19,12 +21,14 @@ class AppStore extends ChangeNotifier {
   File? _file;
   Timer? _saveTimer;
   bool loaded = false;
+  bool firstRun = false;
 
   Future<void> load() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
       _file = File('${dir.path}/dotbot.json');
-      if (await _file!.exists()) {
+      firstRun = !await _file!.exists();
+      if (!firstRun) {
         final j = jsonDecode(await _file!.readAsString()) as Map<String, dynamic>;
         thoughts.addAll(((j['thoughts'] as List?) ?? const []).map((e) => Thought.fromJson(Map<String, dynamic>.from(e))));
         skills.addAll(((j['skills'] as List?) ?? const []).map((e) => Skill.fromJson(Map<String, dynamic>.from(e))));
@@ -36,6 +40,7 @@ class AppStore extends ChangeNotifier {
       debugPrint('DotBot: could not load data: $e');
     }
     _ensureBuiltIns();
+    if (firstRun || (graphs.isEmpty && thoughts.isEmpty)) seedDemo(this);
     // A run can't survive the app being closed: mark anything left "running" as stopped.
     for (final g in graphs) {
       for (final n in g.nodes.values) {
@@ -49,37 +54,38 @@ class AppStore extends ChangeNotifier {
   }
 
   void _ensureBuiltIns() {
-    final builtIns = [
-      Skill(
-        id: 'builtin_think',
-        name: 'Think (AI)',
-        description: 'Reason, write, summarise or decide using the AI model.',
-        instructions: 'Do the task carefully. Be concise and concrete. Output only the result.',
-        type: 'prompt',
-        builtIn: true,
-        testStatus: 'passed',
-      ),
-      Skill(
-        id: 'builtin_web_read',
-        name: 'Read web page',
-        description: 'Downloads a web page (the first URL in the task or input) and passes its text on.',
-        instructions: 'Extract the information the task asks for from the page text.',
-        type: 'web_read',
-        builtIn: true,
-        testStatus: 'passed',
-      ),
-      Skill(
-        id: 'builtin_save_note',
-        name: 'Save note',
-        description: 'Saves the input as a note file on this phone and returns where it was saved.',
-        type: 'save_note',
-        builtIn: true,
-        testStatus: 'passed',
-      ),
-    ];
-    for (final b in builtIns) {
-      if (!skills.any((s) => s.id == b.id)) skills.insert(0, b);
+    // Built-ins are defined in code: refresh them every start, keep user skills as they are.
+    final fresh = builtinSkills();
+    for (var k = 0; k < fresh.length; k++) {
+      final b = fresh[k];
+      final i = skills.indexWhere((s) => s.id == b.id);
+      if (i >= 0) {
+        b.testInput = skills[i].testInput;
+        b.lastTestOutput = skills[i].lastTestOutput;
+        skills[i] = b;
+      } else {
+        skills.insert(k.clamp(0, skills.length), b);
+      }
     }
+  }
+
+  /// Replaces everything with the demo data (thoughts, skills, task graphs, past runs).
+  void loadDemo() {
+    thoughts.clear();
+    graphs.clear();
+    skills.removeWhere((s) => !s.builtIn);
+    seedDemo(this);
+    changed();
+  }
+
+  /// Deletes all thoughts, task graphs and your own skills.
+  void clearAll() {
+    thoughts.clear();
+    graphs.clear();
+    skills.removeWhere((s) => !s.builtIn);
+    currentGraphId = null;
+    currentThoughtId = null;
+    changed();
   }
 
   /// Saves soon (batched), and refreshes listeners now.

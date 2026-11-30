@@ -29,7 +29,8 @@ ${_skillList()}
 - Leaves do the work; a parent task combines its children's results. Order children in the order they must run.
 - 2 to 8 tasks in total, at most 3 levels deep. Keep titles under 6 words.
 - Set "needsApproval": true for anything that sends, buys, deletes or posts.
-- If a needed ability is missing, add it to "newSkills" (type "prompt", or "web_read" to read a web page) and use its name.
+- Prefer the phone and web skills above for real actions (maps, email, calendar, weather, search…).
+- If a needed ability is missing, add it to "newSkills" (type "prompt") and use its name.
 Reply with ONLY this JSON, no other text:
 {"title":"...","instructions":"what the whole job should achieve","tasks":[{"title":"...","instructions":"...","skill":"skill name","needsApproval":false,"children":[]}],"newSkills":[{"name":"...","description":"...","instructions":"...","type":"prompt"}]}''';
 
@@ -63,7 +64,10 @@ Reply with ONLY this JSON, no other text:
         final c = g.addChild(parent, (t['title'] ?? 'Step').toString(), instructions: (t['instructions'] ?? '').toString());
         c.needsApproval = t['needsApproval'] == true;
         final sk = store.skillByName((t['skill'] ?? '').toString());
-        if (sk != null) c.skillIds.add(sk.id);
+        if (sk != null) {
+          c.skillIds.add(sk.id);
+          if (sk.isAction) c.needsApproval = true; // opens another app: ask first
+        }
         addTasks(c, t['children'], depth + 1);
       }
     }

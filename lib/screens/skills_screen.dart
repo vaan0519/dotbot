@@ -53,8 +53,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
   Widget build(BuildContext context) {
     return AppBuilder(builder: (context) {
       final list = store.skills.where((s) => switch (filter) {
-            'ai' => s.aiWritten,
-            'builtin' => s.builtIn,
+            'mine' => !s.builtIn,
+            'AI' || 'Web' || 'Phone' || 'Data' => s.builtIn && s.category == filter,
             'untested' => s.testStatus != 'passed',
             _ => true,
           });
@@ -97,7 +97,15 @@ class _SkillsScreenState extends State<SkillsScreen> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
-            for (final f in const [('all', 'All'), ('ai', 'AI-written'), ('builtin', 'Built-in'), ('untested', 'Needs test')])
+            for (final f in const [
+              ('all', 'All'),
+              ('mine', 'Yours & AI-written'),
+              ('Phone', 'Phone'),
+              ('Web', 'Web'),
+              ('AI', 'AI'),
+              ('Data', 'Data'),
+              ('untested', 'Needs test'),
+            ])
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(
@@ -154,7 +162,7 @@ class _SkillTile extends StatelessWidget {
               ]),
               const SizedBox(height: 4),
               Text(
-                '${s.builtIn ? 'Built-in' : (s.aiWritten ? 'AI-written' : 'Yours')} · ${s.permissionLabel} · '
+                '${s.builtIn ? 'Built-in · ${s.category}' : (s.aiWritten ? 'AI-written' : 'Yours')} · ${s.permissionLabel} · '
                 'used by $uses task${uses == 1 ? '' : 's'}',
                 style: const TextStyle(fontSize: 12, color: C.muted),
               ),

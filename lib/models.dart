@@ -35,8 +35,12 @@ class Skill {
   String description;
   String instructions;
 
-  /// 'prompt' (AI follows instructions), 'web_read' (fetch a web page), 'save_note' (save output on the phone).
+  /// 'prompt' (AI follows instructions) or a built-in tool id (see agent/tools.dart).
   String type;
+
+  /// For tools: the parameters the AI fills in, one per line ("destination: where to go").
+  String params;
+  String category;
   bool builtIn;
   bool aiWritten;
   int version;
@@ -52,6 +56,8 @@ class Skill {
     this.description = '',
     this.instructions = '',
     this.type = 'prompt',
+    this.params = '',
+    this.category = 'AI',
     this.builtIn = false,
     this.aiWritten = false,
     this.version = 1,
@@ -61,10 +67,31 @@ class Skill {
   }) : id = id ?? newId();
 
   String get permissionLabel => switch (type) {
-        'web_read' => 'Internet',
-        'save_note' => 'Phone storage',
+        'web_read' || 'web_search' || 'wikipedia' || 'weather' || 'currency' || 'rss' => 'Internet',
+        'location' => 'Location',
+        'read_email' => 'Email (IMAP)',
+        'compose_email' => 'Opens Mail',
+        'open_maps' || 'directions' => 'Opens Maps',
+        'send_sms' => 'Opens Messages',
+        'call' => 'Opens Phone',
+        'add_calendar' => 'Opens Calendar',
+        'share' || 'open_url' => 'Opens other apps',
+        'copy_clipboard' || 'read_clipboard' => 'Clipboard',
+        'save_note' || 'read_notes' => 'Phone storage',
         _ => 'No permissions',
       };
+
+  /// Opens another app or acts for the user: runs should ask first.
+  bool get isAction => const {
+        'compose_email',
+        'open_maps',
+        'directions',
+        'send_sms',
+        'call',
+        'add_calendar',
+        'share',
+        'open_url',
+      }.contains(type);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -72,6 +99,8 @@ class Skill {
         'description': description,
         'instructions': instructions,
         'type': type,
+        'params': params,
+        'category': category,
         'builtIn': builtIn,
         'aiWritten': aiWritten,
         'version': version,
@@ -86,6 +115,8 @@ class Skill {
         description: j['description'] ?? '',
         instructions: j['instructions'] ?? '',
         type: j['type'] ?? 'prompt',
+        params: j['params'] ?? '',
+        category: j['category'] ?? 'AI',
         builtIn: j['builtIn'] == true,
         aiWritten: j['aiWritten'] == true,
         version: (j['version'] as num?)?.toInt() ?? 1,

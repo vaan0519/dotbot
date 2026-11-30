@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../ai/ai_service.dart';
 import '../ai/gemini_ai.dart';
 import '../models.dart';
 import '../store.dart';
+import 'planner.dart';
+import 'tools.dart';
 
 class RunState {
   final String graphId;
@@ -212,33 +212,39 @@ class Agent extends ChangeNotifier {
   // ---------------- skills ----------------
 
   Future<String> runSkill(Skill s, String task, String input, {void Function(String text, {bool error})? log}) async {
-    switch (s.type) {
-      case 'web_read':
-        final url = RegExp(r'https?://[^\s)>\]"]+').firstMatch('$task\n$input')?.group(0);
-        if (url == null) throw Exception('No web address (URL) found in the task or its input.');
-        log?.call('Reading $url');
-        final res = await http.get(Uri.parse(url), headers: {'User-Agent': 'DotBot/0.1'}).timeout(const Duration(seconds: 30));
-        if (res.statusCode >= 400) throw Exception('The page answered ${res.statusCode}.');
-        final text = _clip(_htmlToText(res.body), 6000);
-        return ai.complete(
-          system: s.instructions.isEmpty ? 'Extract what the task asks for from the page text.' : s.instructions,
-          turns: [AiTurn(true, 'Task: $task\n\nPage text from $url:\n$text')],
-        );
-      case 'save_note':
-        final dir = await getApplicationDocumentsDirectory();
-        final notes = Directory('${dir.path}/notes');
-        await notes.create(recursive: true);
-        final slug = task.split('\n').first.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
-        final f = File('${notes.path}/${DateTime.now().millisecondsSinceEpoch}-${slug.length > 40 ? slug.substring(0, 40) : slug}.md');
-        await f.writeAsString(input);
-        log?.call('Saved ${f.path.split('/').last}');
-        return 'Saved note "${f.path.split('/').last}".\n\n$input';
-      default:
-        return ai.complete(
-          system: '${s.instructions}\n\nOutput only the result.',
-          turns: [AiTurn(true, 'Task: $task${input.isEmpty ? '' : '\n\nInput:\n$input'}')],
-        );
+    if (s.type == 'prompt') {
+      return ai.complete(
+        system: '${s.instructions}\n\nOutput only the result.',
+        turns: [AiTurn(true, 'Task: $task${input.isEmpty ? '' : '\n\nInput:\n$input'}')],
+      );
     }
+    final args = await _args(s, task, input);
+    if (args.isNotEmpty) log?.call('${s.name}: ${jsonEncode(args)}');
+    final out = await Tools.run(s.type, args, input: input, log: log);
+    if (Tools.dataTools.contains(s.type)) {
+      return ai.complete(
+        system: s.instructions.isEmpty ? 'Extract what the task asks for from the text.' : s.instructions,
+        turns: [AiTurn(true, 'Task: $task\n\nText:\n$out')],
+      );
+    }
+    return out;
+  }
+
+  /// Asks the AI to fill a tool's parameters from the task and its input.
+  Future<Map<String, dynamic>> _args(Skill s, String task, String input) async {
+    if (s.params.trim().isEmpty) return {};
+    // Already JSON with the right keys (e.g. a test input)? Use it as is.
+    final direct = Planner.extractJson(input);
+    final keys = s.params.split('\n').map((l) => l.split(':').first.trim()).where((k) => k.isNotEmpty).toList();
+    if (direct != null && direct.keys.any(keys.contains)) return direct;
+    final raw = await ai.complete(
+      system: 'You fill in the parameters for the phone action "${s.name}" (${s.description}).\n'
+          'Parameters:\n${s.params}\n'
+          'Now is ${DateTime.now().toIso8601String().substring(0, 16)}. '
+          'Use the task and input. Leave a parameter out if unknown. Reply with ONLY a JSON object.',
+      turns: [AiTurn(true, 'Task: $task${input.isEmpty ? '' : '\n\nInput:\n${_clip(input, 3000)}'}')],
+    );
+    return Planner.extractJson(raw) ?? {};
   }
 
   // ---------------- tests ----------------
@@ -282,18 +288,5 @@ class Agent extends ChangeNotifier {
 
   static String _clip(String s, int max) => s.length <= max ? s : '${s.substring(0, max)}…';
 
-  static String _htmlToText(String html) {
-    var s = html.replaceAll(RegExp(r'<(script|style|noscript)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'<br\s*/?>|</p>|</div>|</li>|</h\d>', caseSensitive: false), '\n');
-    s = s.replaceAll(RegExp(r'<[^>]+>'), ' ');
-    s = s
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'");
-    s = s.replaceAll(RegExp(r'[ \t]+'), ' ').replaceAll(RegExp(r'\n\s*\n+'), '\n\n');
-    return s.trim();
-  }
+
 }
