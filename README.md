@@ -23,7 +23,7 @@ There is no backend: all data is a JSON file on the phone.
 GitHub Actions (`.github/workflows/build.yml`) builds on every push to `main`:
 
 - **Android:** an arm64 release APK, published under [Releases](../../releases/latest) as `DotBot.apk` (Android 11+).
-- **iOS:** an unsigned build to check it compiles. To install on an iPhone, open `ios/Runner.xcworkspace` in Xcode, pick your team and run.
+- **iOS:** an unsigned build to check it compiles (all plugins come as Swift Packages, no CocoaPods). To install on an iPhone, open `ios/Runner.xcworkspace` in Xcode, pick your team and run.
 
 The first build creates the `android/` and `ios/` folders with `flutter create` and commits them back; `tool/patch_platforms.sh` applies DotBot's settings (minSdk 30, INTERNET permission, iOS 15).
 
