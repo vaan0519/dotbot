@@ -22,7 +22,7 @@ dependencies:
   geolocator: ^13.0.1           # "where am I" skill
   enough_mail: ">=2.1.6 <4.0.0" # read email over IMAP (no backend)
   add_2_calendar: ^3.0.1        # add calendar events
-  share_plus: ^10.1.2           # share text to other apps
+  share_plus: ">=13.0.0 <15.0.0" # share text to other apps
 
 dev_dependencies:
   flutter_test:

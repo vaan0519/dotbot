@@ -100,7 +100,7 @@ class Tools {
             ? 'Opened the calendar with "${arg('title', 'Event')}" on ${start.toLocal()}.'
             : 'The calendar did not open.';
       case 'share':
-        await Share.share(arg('text', input));
+        await SharePlus.instance.share(ShareParams(text: arg('text', input)));
         return 'Opened the share sheet.';
       case 'open_url':
         final url = arg('url', _firstUrl(input) ?? '');
