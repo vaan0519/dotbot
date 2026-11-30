@@ -18,7 +18,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   url_launcher: ^6.3.1          # open AI Studio, maps, mail, phone, SMS, links
   connectivity_plus: ^6.1.0     # "download on Wi-Fi only"
-  file_picker: ^8.1.2           # import a model file
+  file_picker: ^13.3.3          # import a model file
   geolocator: ^13.0.1           # "where am I" skill
   enough_mail: ">=2.1.6 <4.0.0" # read email over IMAP (no backend)
   add_2_calendar: ^3.0.1        # add calendar events

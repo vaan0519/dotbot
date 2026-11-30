@@ -155,8 +155,8 @@ class ModelSection extends StatelessWidget {
   const ModelSection({super.key});
 
   Future<void> _import(BuildContext context) async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.any);
-    final f = res?.files.firstOrNull;
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    final f = files.firstOrNull;
     if (f == null || f.path == null) return;
     await ai.importFile(f.path!, f.name);
   }
