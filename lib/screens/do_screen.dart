@@ -222,8 +222,10 @@ class _DoScreenState extends State<DoScreen> {
               borderColor: C.accent,
               child: SelectableText(graph.root.output, style: const TextStyle(fontSize: 13, height: 1.4))),
         ],
+        const SizedBox(height: 18),
+        _Toolbox(graph),
       ]);
-    });
+    }));
   }
 
   TaskNode? _lastTouched(TaskGraph g) {
