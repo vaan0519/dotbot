@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'agent/assistant.dart';
 import 'agent/executor.dart';
 import 'agent/planner.dart';
 import 'ai/ai_service.dart';
@@ -13,12 +14,10 @@ final store = AppStore();
 final ai = AiService();
 final agent = Agent(ai, store);
 final planner = Planner(ai, store);
+final assistant = Assistant();
 
-/// Which bottom tab is showing (0 Think, 1 Plan, 2 Do, 3 Skills).
-final tabIndex = ValueNotifier<int>(0);
-
-/// Plan tab view (0 Graph, 1 List, 2 Schedule).
-final planView = ValueNotifier<int>(0);
+/// Which bottom tab is showing (0 Think, 1 Plan, 2 Do). The app opens on Plan.
+final tabIndex = ValueNotifier<int>(1);
 
 /// Runs scheduled jobs while the app is open (checked every 30 s and on resume).
 class Scheduler with WidgetsBindingObserver {
@@ -159,5 +158,5 @@ class AppBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ListenableBuilder(listenable: Listenable.merge([store, ai, agent]), builder: (c, _) => builder(c));
+      ListenableBuilder(listenable: Listenable.merge([store, ai, agent, assistant]), builder: (c, _) => builder(c));
 }

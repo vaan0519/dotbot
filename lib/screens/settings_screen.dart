@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../agent/gmail.dart';
 import '../agent/tools.dart';
 import '../ai/ai_service.dart';
 import '../ai/gemini_ai.dart';
@@ -94,6 +95,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 22),
           const SectionLabel('Email (for the "Read email" skill)'),
           const SizedBox(height: 8),
+          const GmailSection(),
+          const SizedBox(height: 10),
           const EmailSection(),
           const SizedBox(height: 22),
           const SectionLabel('Data'),
@@ -509,6 +512,114 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
 }
 
 // =====================================================================
+// Gmail: Sign in with Google (read-only)
+// =====================================================================
+
+class GmailSection extends StatefulWidget {
+  const GmailSection({super.key});
+
+  @override
+  State<GmailSection> createState() => _GmailSectionState();
+}
+
+class _GmailSectionState extends State<GmailSection> {
+  final _client = TextEditingController();
+  bool busy = false;
+  bool showSetup = false;
+  String? msg;
+
+  @override
+  void initState() {
+    super.initState();
+    gmail.webClientId().then((v) {
+      if (v != null && mounted) setState(() => _client.text = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    _client.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    setState(() {
+      busy = true;
+      msg = null;
+    });
+    try {
+      await gmail.setWebClientId(_client.text);
+      await gmail.signIn();
+      final test = await gmail.read(1);
+      msg = 'Connected. Newest mail:\n${test.split('\n').take(3).join('\n')}';
+    } catch (e) {
+      msg = 'Google sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}\n'
+          'Check the setup steps below (the Android client\'s package name and SHA-1 must match this app).';
+      showSetup = true;
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: gmail,
+      builder: (context, _) => Card2(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            gmail.connected
+                ? 'Gmail connected as ${gmail.email} (read-only). No password is stored.'
+                : 'Easiest for Gmail: sign in with Google and allow read-only access. No password needed.',
+            style: const TextStyle(fontSize: 13, color: C.muted, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          if (!gmail.connected)
+            FilledButton.icon(
+              onPressed: busy ? null : _signIn,
+              icon: busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.login),
+              label: const Text('Sign in with Google'),
+            )
+          else
+            OutlinedButton(
+              onPressed: () async {
+                await gmail.signOut();
+                setState(() => msg = 'Signed out of Gmail.');
+              },
+              child: const Text('Disconnect Gmail', style: TextStyle(color: C.bad)),
+            ),
+          TextButton(
+            onPressed: () => setState(() => showSetup = !showSetup),
+            child: Text(showSetup ? 'Hide setup' : 'One-time setup (Google Cloud)'),
+          ),
+          if (showSetup) ...[
+            const Text(
+              'Google only lets apps read Gmail after they are registered in a Google Cloud project:\n'
+              '1. console.cloud.google.com → new project → enable "Gmail API".\n'
+              '2. OAuth consent screen: External, add yourself as a test user, add scope gmail.readonly.\n'
+              '3. Credentials → OAuth client → Android: package com.appdev.dotbot, SHA-1 from the DotBot README.\n'
+              '4. Credentials → OAuth client → Web application. Paste its client ID below.',
+              style: TextStyle(fontSize: 12, color: C.muted, height: 1.5),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _client,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Web client ID (…apps.googleusercontent.com)'),
+            ),
+          ],
+          if (msg != null) ...[
+            const SizedBox(height: 6),
+            Text(msg!, style: const TextStyle(fontSize: 12, height: 1.4)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+// =====================================================================
 // Email (IMAP) for the Read email skill
 // =====================================================================
 
@@ -585,7 +696,7 @@ class _EmailSectionState extends State<EmailSection> {
         Text(
           saved
               ? 'Connected as ${_user.text}. Enter a new password to change it.'
-              : 'Read-only access over IMAP. For Gmail, turn on 2-step verification and create an app password.',
+              : 'Or use IMAP (any provider). For Gmail: turn on 2-step verification, create an app password and paste it here — spaces are fine.',
           style: const TextStyle(fontSize: 13, color: C.muted, height: 1.4),
         ),
         const SizedBox(height: 8),

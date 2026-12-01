@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // A fixed TEST key, committed so every CI build has the same signature:
+    // updates install over each other and the SHA-1 for Google sign-in stays the same.
+    // Not for the Play Store — use your own upload key there.
+    signingConfigs {
+        create("test") {
+            storeFile = file("dotbot-test.jks")
+            storePassword = "dotbottest"
+            keyAlias = "dotbot"
+            keyPassword = "dotbottest"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("test")
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("test")
         }
     }
 }

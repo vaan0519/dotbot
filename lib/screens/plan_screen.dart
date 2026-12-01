@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../agent/assistant.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
-import '../widgets/graph_view.dart';
+import 'settings_screen.dart';
 import 'task_screen.dart';
 
+/// Plan: a month calendar of jobs. Pick a day to see its jobs; tap a job for
+/// its panel at the bottom (▶ run, 💭 rethink, ⌃ details and schedule).
 class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key});
 
@@ -14,435 +17,327 @@ class PlanScreen extends StatefulWidget {
 }
 
 class _PlanScreenState extends State<PlanScreen> {
-  String? selectedId;
-
-  Future<void> _newBlank() async {
-    final name = await askText(context, 'New root task', hint: 'e.g. Weekly job hunt');
-    if (name == null || name.trim().isEmpty) return;
-    store.newBlankGraph(name.trim());
-  }
-
-  void _pickGraph() {
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => ListView(shrinkWrap: true, children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text('Root tasks', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        ),
-        for (final g in store.graphs.reversed)
-          ListTile(
-            leading: const KindMark(TaskKind.root),
-            title: Text(g.title),
-            subtitle: Text('${g.nodes.length} tasks${g.schedule?.enabled == true ? ' · ${g.schedule!.repeatLabel}' : ''}',
-                style: const TextStyle(color: C.muted)),
-            selected: g.id == store.currentGraph?.id,
-            onTap: () {
-              store.selectGraph(g);
-              setState(() => selectedId = null);
-              Navigator.pop(c);
-            },
-          ),
-        ListTile(
-          leading: const Icon(Icons.add),
-          title: const Text('New blank root task'),
-          onTap: () {
-            Navigator.pop(c);
-            _newBlank();
-          },
-        ),
-        const SizedBox(height: 16),
-      ]),
-    );
-  }
-
-  Future<void> _menu(TaskGraph g, String v) async {
-    switch (v) {
-      case 'rename':
-        final name = await askText(context, 'Rename', initial: g.title);
-        if (name != null && name.trim().isNotEmpty) {
-          g.root.title = name.trim();
-          store.changed();
-        }
-      case 'delete':
-        final ok = await confirm(context, 'Delete "${g.title}"?', 'This removes the root task and all its subtasks.');
-        if (ok) store.deleteGraph(g);
-      case 'new':
-        await _newBlank();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBuilder(builder: (context) {
-      final g = store.currentGraph;
-      return Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-          child: Row(children: [
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: store.graphs.isEmpty ? null : _pickGraph,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    SectionLabel(g == null ? 'Plan' : 'Root task${agent.isRunning(g) ? ' · running' : ''}'),
-                    const SizedBox(height: 2),
-                    Row(children: [
-                      Flexible(
-                        child: Text(g?.title ?? 'No tasks yet',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
-                      ),
-                      if (store.graphs.length > 1) const Icon(Icons.expand_more, color: C.muted),
-                    ]),
-                  ]),
-                ),
-              ),
-            ),
-            if (g != null)
-              PopupMenuButton<String>(
-                tooltip: 'More',
-                onSelected: (v) => _menu(g, v),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'new', child: Text('New blank root task')),
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
-              ),
-          ]),
-        ),
-        if (g == null)
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.account_tree_outlined, size: 48, color: C.muted),
-                  const SizedBox(height: 12),
-                  const Text('No task graphs yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  const Text('Describe a job in Think and tap "Make task", or start a blank one.',
-                      textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: () => tabIndex.value = 0, child: const Text('Go to Think')),
-                  const SizedBox(height: 8),
-                  OutlinedButton(onPressed: _newBlank, child: const Text('New blank root task')),
-                ]),
-              ),
-            ),
-          )
-        else ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ValueListenableBuilder<int>(
-              valueListenable: planView,
-              builder: (_, v, __) => SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Graph')),
-                    ButtonSegment(value: 1, label: Text('List')),
-                    ButtonSegment(value: 2, label: Text('Schedule')),
-                  ],
-                  selected: {v},
-                  onSelectionChanged: (s) => planView.value = s.first,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: ValueListenableBuilder<int>(
-              valueListenable: planView,
-              builder: (_, v, __) => switch (v) {
-                1 => _ListView(g),
-                2 => _ScheduleView(g),
-                _ => _GraphTab(
-                    g: g,
-                    selectedId: g.nodes.containsKey(selectedId) ? selectedId : null,
-                    onSelect: (id) => setState(() => selectedId = id),
-                  ),
-              },
-            ),
-          ),
-        ],
-      ]);
-    });
-  }
-}
-
-// ---------------- Graph ----------------
-
-class _GraphTab extends StatefulWidget {
-  final TaskGraph g;
-  final String? selectedId;
-  final ValueChanged<String?> onSelect;
-  const _GraphTab({required this.g, required this.selectedId, required this.onSelect});
-
-  @override
-  State<_GraphTab> createState() => _GraphTabState();
-}
-
-class _GraphTabState extends State<_GraphTab> {
-  final _ask = TextEditingController();
-  bool busy = false;
-
-  @override
-  void dispose() {
-    _ask.dispose();
-    super.dispose();
-  }
-
-  Future<void> _aiEdit() async {
-    final text = _ask.text.trim();
-    if (text.isEmpty || busy) return;
-    if (!ai.isReady) return toast(context, 'Set up an AI in Think › settings first.');
-    setState(() => busy = true);
-    try {
-      await planner.edit(widget.g, text);
-      _ask.clear();
-      if (mounted) toast(context, 'Graph updated.');
-    } catch (e) {
-      if (mounted) toast(context, '$e');
-    }
-    if (mounted) setState(() => busy = false);
-  }
-
-  void _open(TaskNode n) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: widget.g, node: n)));
-
-  @override
-  Widget build(BuildContext context) {
-    final g = widget.g;
-    final sel = widget.selectedId == null ? null : g.nodes[widget.selectedId];
-    final legend = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(children: const [
-        KindMark(TaskKind.root),
-        SizedBox(width: 6),
-        Text('Root', style: TextStyle(fontSize: 11, color: C.muted)),
-        SizedBox(width: 14),
-        KindMark(TaskKind.node),
-        SizedBox(width: 6),
-        Text('Node', style: TextStyle(fontSize: 11, color: C.muted)),
-        SizedBox(width: 14),
-        KindMark(TaskKind.leaf),
-        SizedBox(width: 6),
-        Text('Leaf (does the work)', style: TextStyle(fontSize: 11, color: C.muted)),
-      ]),
-    );
-    return Column(children: [
-      legend,
-      Expanded(
-        child: GraphView(
-          graph: g,
-          selectedId: sel?.id,
-          live: agent.isRunning(g) || g.lastRunAt != null,
-          onTap: (n) => widget.onSelect(n.id == sel?.id ? null : n.id),
-        ),
-      ),
-      Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: const BoxDecoration(
-          color: C.surface,
-          border: Border(top: BorderSide(color: C.border), left: BorderSide(color: C.border), right: BorderSide(color: C.border)),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (sel == null) ...[
-            const Text('Tap a task to edit, test or run it. Pinch to zoom.', style: TextStyle(color: C.muted, fontSize: 13)),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: agent.isRunning(g)
-                      ? () => tabIndex.value = 2
-                      : () {
-                          agent.run(g);
-                          tabIndex.value = 2;
-                        },
-                  child: Text(agent.isRunning(g) ? 'Watch run' : 'Run all'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton(onPressed: () => planView.value = 2, child: const Text('Schedule'))),
-            ]),
-          ] else ...[
-            Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SectionLabel(switch (sel.kind) {
-                    TaskKind.root => 'Root task',
-                    TaskKind.node => 'Node · ${sel.childIds.length} subtasks',
-                    TaskKind.leaf => 'Leaf${g.nodes[sel.parentId] == null ? '' : ' · under ${g.nodes[sel.parentId]!.title}'}',
-                  }),
-                  const SizedBox(height: 3),
-                  Text(sel.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-              TestBadge(sel.testStatus),
-            ]),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final id in sel.skillIds)
-                if (store.skillOf(id) != null) SkillChip(store.skillOf(id)!),
-              if (sel.needsApproval) const Pill('Asks before running', color: C.amberText),
-              StatusPill(sel.status),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: OutlinedButton(onPressed: () => _open(sel), child: const Text('Edit'))),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton(onPressed: () => _open(sel), child: const Text('Test'))),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  onPressed: agent.isRunning(g)
-                      ? null
-                      : () {
-                          agent.run(g, from: sel);
-                          tabIndex.value = 2;
-                        },
-                  child: const Text('Run', maxLines: 1),
-                ),
-              ),
-            ]),
-          ],
-          const SizedBox(height: 10),
-          TextField(
-            controller: _ask,
-            onSubmitted: (_) => _aiEdit(),
-            textInputAction: TextInputAction.send,
-            decoration: InputDecoration(
-              hintText: 'Ask AI: "add a step that…"',
-              isDense: true,
-              suffixIcon: busy
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : IconButton(tooltip: 'Send', icon: const Icon(Icons.arrow_forward), onPressed: _aiEdit),
-            ),
-          ),
-        ]),
-      ),
-    ]);
-  }
-}
-
-// ---------------- List ----------------
-
-class _ListView extends StatelessWidget {
-  final TaskGraph g;
-  const _ListView(this.g);
-
-  @override
-  Widget build(BuildContext context) {
-    final items = g.ordered();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-      children: [
-        for (final n in items)
-          Padding(
-            padding: EdgeInsets.only(left: 18.0 * g.depthOf(n), bottom: 6),
-            child: Material(
-              color: n.kind == TaskKind.root ? C.rootFill : C.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: n.kind == TaskKind.root ? C.accent : C.border),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                  child: Row(children: [
-                    KindMark(n.kind),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(n.title, style: const TextStyle(fontWeight: FontWeight.w500)),
-                        if (n.skillIds.isNotEmpty)
-                          Text(n.skillIds.map((id) => store.skillOf(id)?.name ?? '?').join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12, color: C.muted)),
-                      ]),
-                    ),
-                    if (n.status != TaskStatus.idle) StatusPill(n.status),
-                    PopupMenuButton<String>(
-                      tooltip: 'Task actions',
-                      onSelected: (v) async {
-                        switch (v) {
-                          case 'add':
-                            final name = await askText(context, 'New subtask of "${n.title}"');
-                            if (name != null && name.trim().isNotEmpty) {
-                              final c = g.addChild(n, name.trim());
-                              c.skillIds.add('builtin_think');
-                              store.changed();
-                            }
-                          case 'up':
-                            g.move(n, -1);
-                            store.changed();
-                          case 'down':
-                            g.move(n, 1);
-                            store.changed();
-                          case 'delete':
-                            g.remove(n);
-                            store.changed();
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'add', child: Text('Add subtask')),
-                        if (n.parentId != null) ...const [
-                          PopupMenuItem(value: 'up', child: Text('Run earlier')),
-                          PopupMenuItem(value: 'down', child: Text('Run later')),
-                          PopupMenuItem(value: 'delete', child: Text('Delete')),
-                        ],
-                      ],
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-// ---------------- Schedule ----------------
-
-class _ScheduleView extends StatefulWidget {
-  final TaskGraph g;
-  const _ScheduleView(this.g);
-
-  @override
-  State<_ScheduleView> createState() => _ScheduleViewState();
-}
-
-class _ScheduleViewState extends State<_ScheduleView> {
-  late DateTime day;
+  late DateTime month; // first day of the month in view
 
   @override
   void initState() {
     super.initState();
-    final n = DateTime.now();
-    day = DateTime(n.year, n.month, n.day);
+    final d = AppFocus.day.value;
+    month = DateTime(d.year, d.month);
   }
 
-  Future<void> _editTime(TaskGraph g) async {
-    final s = g.schedule ?? Schedule(next: DateTime.now().add(const Duration(hours: 1)), enabled: true);
+  DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  List<TaskGraph> _jobsOn(DateTime day) => store.graphs.where((g) => g.schedule?.occursOn(day) == true).toList()
+    ..sort((a, b) => _minutes(a).compareTo(_minutes(b)));
+
+  int _minutes(TaskGraph g) => g.schedule!.next.hour * 60 + g.schedule!.next.minute;
+
+  bool _ranOn(TaskGraph g, DateTime day) {
+    final r = g.lastRunAt;
+    return r != null && r.year == day.year && r.month == day.month && r.day == day.day;
+  }
+
+  Future<void> _newJob() async {
+    final name = await askText(context, 'New job', hint: 'e.g. Weekly job hunt');
+    if (name == null || name.trim().isEmpty) return;
+    final g = store.newBlankGraph(name.trim());
+    final d = AppFocus.day.value;
+    g.schedule = Schedule(next: DateTime(d.year, d.month, d.day, 9));
+    store.changed();
+    AppFocus.graphId.value = g.id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([store, agent, AppFocus.day, AppFocus.graphId]),
+      builder: (context, _) {
+        final day = AppFocus.day.value;
+        final selected = store.graphOf(AppFocus.graphId.value);
+        final onDay = _jobsOn(day);
+        final ranOnly = store.graphs.where((g) => _ranOn(g, day) && !onDay.contains(g)).toList();
+        final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList();
+
+        return Stack(children: [
+          ListView(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, selected == null ? 24 : 170),
+            children: [
+              // ---- header ----
+              Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const SectionLabel('Plan'),
+                    const SizedBox(height: 2),
+                    Text(_monthName(month), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+                IconButton(
+                    tooltip: 'Previous month',
+                    onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)),
+                    icon: const Icon(Icons.chevron_left)),
+                IconButton(
+                    tooltip: 'Next month',
+                    onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)),
+                    icon: const Icon(Icons.chevron_right)),
+                SquareIconButton(
+                    icon: Icons.tune,
+                    tooltip: 'AI and email settings',
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()))),
+                const SizedBox(width: 8),
+                SquareIconButton(icon: Icons.add, tooltip: 'New job on this day', filled: true, onPressed: _newJob),
+              ]),
+              const SizedBox(height: 10),
+              _MonthGrid(
+                month: month,
+                selected: day,
+                today: _today,
+                jobsOn: _jobsOn,
+                onPick: (d) {
+                  AppFocus.day.value = d;
+                  if (d.month != month.month) setState(() => month = DateTime(d.year, d.month));
+                },
+              ),
+              if (day != _today || month.month != _today.month)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      AppFocus.day.value = _today;
+                      setState(() => month = DateTime(_today.year, _today.month));
+                    },
+                    child: const Text('Back to today'),
+                  ),
+                ),
+              const SizedBox(height: 8),
+
+              // ---- the day ----
+              SectionLabel(day == _today ? 'Today · ${fmtDate(day)}' : fmtDate(day)),
+              const SizedBox(height: 8),
+              if (onDay.isEmpty && ranOnly.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    store.graphs.isEmpty
+                        ? 'No jobs yet. Tell the chat below what you want done, e.g. "every Monday 8:00 find new job posts".'
+                        : 'Nothing planned. Tap ＋ or ask the chat to add a job for this day.',
+                    style: const TextStyle(color: C.muted, height: 1.4),
+                  ),
+                ),
+              for (final g in onDay) _JobTile(g, time: fmtTime(g.schedule!.next), selected: g.id == selected?.id),
+              for (final g in ranOnly) _JobTile(g, time: 'ran', selected: g.id == selected?.id),
+
+              if (unscheduled.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SectionLabel('Not on the calendar · ${unscheduled.length}'),
+                const SizedBox(height: 8),
+                for (final g in unscheduled) _JobTile(g, time: '—', selected: g.id == selected?.id),
+              ],
+            ],
+          ),
+          if (selected != null)
+            Positioned(left: 0, right: 0, bottom: 0, child: _JobPanel(selected, key: ValueKey(selected.id))),
+        ]);
+      },
+    );
+  }
+
+  static String _monthName(DateTime m) {
+    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return '${names[m.month - 1]} ${m.year}';
+  }
+}
+
+// ---------------- month grid ----------------
+
+class _MonthGrid extends StatelessWidget {
+  final DateTime month;
+  final DateTime selected;
+  final DateTime today;
+  final List<TaskGraph> Function(DateTime) jobsOn;
+  final ValueChanged<DateTime> onPick;
+  const _MonthGrid(
+      {required this.month, required this.selected, required this.today, required this.jobsOn, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(month.year, month.month, 1);
+    final start = first.subtract(Duration(days: first.weekday - 1)); // Monday
+    final cells = List.generate(42, (i) => DateTime(start.year, start.month, start.day + i));
+    final rows = cells.last.month != month.month && cells[35].month != month.month ? 5 : 6;
+    return Column(children: [
+      Row(children: [
+        for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+          Expanded(child: Center(child: Text(d, style: const TextStyle(fontSize: 11, color: C.muted)))),
+      ]),
+      const SizedBox(height: 4),
+      for (var r = 0; r < rows; r++)
+        Row(children: [
+          for (var c = 0; c < 7; c++) Expanded(child: _cell(cells[r * 7 + c])),
+        ]),
+    ]);
+  }
+
+  Widget _cell(DateTime d) {
+    final inMonth = d.month == month.month;
+    final isSel = d == selected;
+    final isToday = d == today;
+    final jobs = jobsOn(d);
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Material(
+        color: isSel ? C.accentDeep : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: isToday && !isSel ? const BorderSide(color: C.accent) : BorderSide.none,
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onPick(d),
+          child: SizedBox(
+            height: 46,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text('${d.day}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isToday || isSel ? FontWeight.w700 : FontWeight.w500,
+                    color: inMonth ? C.text : C.muted.withValues(alpha: 0.5),
+                  )),
+              const SizedBox(height: 4),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final g in jobs.take(3))
+                  Container(
+                    width: 5,
+                    height: 5,
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: _jobColor(g)),
+                  ),
+                if (jobs.isEmpty) const SizedBox(height: 5),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A stable, friendly colour per job.
+Color _jobColor(TaskGraph g) {
+  const palette = [Color(0xFF8FA8FF), Color(0xFFC9B6FF), Color(0xFF7ED3B2), Color(0xFFF8C76B), Color(0xFFFF9EB5), Color(0xFF7CC8F2)];
+  return palette[g.id.hashCode.abs() % palette.length];
+}
+
+// ---------------- a job in the day list ----------------
+
+class _JobTile extends StatelessWidget {
+  final TaskGraph g;
+  final String time;
+  final bool selected;
+  const _JobTile(this.g, {required this.time, required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    final running = agent.isRunning(g);
+    final leaves = g.nodes.values.where((n) => n.kind == TaskKind.leaf).length;
+    final skills = <String>{
+      for (final n in g.nodes.values)
+        for (final id in n.skillIds) store.skillOf(id)?.name ?? ''
+    }..remove('');
+    final status = running
+        ? ('Running now', C.amberText)
+        : switch (g.lastRunResult) {
+            'done' => ('Last run OK', C.ok),
+            'failed' => ('Last run failed', C.bad),
+            'stopped' => ('Stopped', C.muted),
+            _ => (g.lastRunAt == null ? 'Not run yet' : 'Ran', C.muted),
+          };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          width: 48,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Text(time, style: const TextStyle(fontSize: 12, color: C.muted)),
+          ),
+        ),
+        Expanded(
+          child: Material(
+            color: selected ? C.rootFill : C.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: selected ? C.accent : C.border, width: selected ? 1.5 : 1),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                AppFocus.graphId.value = selected ? null : g.id;
+                if (!selected) store.selectGraph(g);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Row(children: [
+                  Container(width: 4, height: 38, decoration: BoxDecoration(color: _jobColor(g), borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          if (g.schedule?.enabled == true) g.schedule!.repeatLabel,
+                          '$leaves step${leaves == 1 ? '' : 's'}',
+                          if (skills.isNotEmpty) skills.take(2).join(', '),
+                          if (g.nodes.values.any((n) => n.needsApproval)) 'asks first',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: C.muted),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  if (running)
+                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.amber))
+                  else
+                    Text(status.$1, style: TextStyle(fontSize: 11, color: status.$2)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ---------------- the job panel (bottom) ----------------
+
+class _JobPanel extends StatefulWidget {
+  final TaskGraph g;
+  const _JobPanel(this.g, {super.key});
+
+  @override
+  State<_JobPanel> createState() => _JobPanelState();
+}
+
+class _JobPanelState extends State<_JobPanel> {
+  bool open = false;
+
+  TaskGraph get g => widget.g;
+
+  Future<void> _editTime() async {
+    final s = g.schedule ?? Schedule(next: DateTime.now().add(const Duration(hours: 1)));
     final date = await showDatePicker(
       context: context,
       initialDate: s.next.isBefore(DateTime.now()) ? DateTime.now() : s.next,
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(s.next));
@@ -450,152 +345,209 @@ class _ScheduleViewState extends State<_ScheduleView> {
     s.next = DateTime(date.year, date.month, date.day, time.hour, time.minute);
     s.enabled = true;
     g.schedule = s;
+    AppFocus.day.value = DateTime(date.year, date.month, date.day);
     store.changed();
+  }
+
+  void _run() {
+    AppFocus.graphId.value = g.id;
+    if (!agent.isRunning(g)) agent.run(g);
+    tabIndex.value = 2;
   }
 
   @override
   Widget build(BuildContext context) {
-    final g = widget.g;
-    final today = DateTime.now();
-    final start = DateTime(today.year, today.month, today.day);
-    final days = List.generate(7, (i) => start.add(Duration(days: i)));
-    final onDay = store.graphs.where((x) => x.schedule?.occursOn(day) == true).toList()
-      ..sort((a, b) => (a.schedule!.next.hour * 60 + a.schedule!.next.minute)
-          .compareTo(b.schedule!.next.hour * 60 + b.schedule!.next.minute));
     final s = g.schedule;
-
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-      Row(children: [
-        for (final d in days)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Material(
-                color: d == day ? C.accentDeep : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(() => day = d),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(children: [
-                      Text(fmtDate(d).split(' ').first, style: const TextStyle(fontSize: 11, color: C.muted)),
-                      const SizedBox(height: 4),
-                      Text('${d.day}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 4),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: store.graphs.any((x) => x.schedule?.occursOn(d) == true) ? C.accent : Colors.transparent,
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]),
-      const SizedBox(height: 14),
-      SectionLabel(fmtDate(day)),
-      const SizedBox(height: 8),
-      if (onDay.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: Text('Nothing scheduled for this day.', style: TextStyle(color: C.muted)),
-        ),
-      for (final x in onDay)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-                width: 50,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(fmtTime(x.schedule!.next), style: const TextStyle(fontSize: 12, color: C.muted)),
-                )),
-            Expanded(
-              child: Material(
-                color: C.rootFill,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: x.id == g.id ? C.accent : const Color(0xFF3A4466), width: x.id == g.id ? 2 : 1),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => store.selectGraph(x),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(x.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${x.schedule!.repeatLabel} · ${x.nodes.length} tasks'
-                        '${x.nodes.values.any((n) => n.needsApproval) ? ' · asks before some steps' : ''}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFFB7C2E0)),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      const SizedBox(height: 12),
-      Card2(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Schedule · ${g.title}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Run on a schedule'),
-            value: s?.enabled == true,
-            onChanged: (v) {
-              if (v && s == null) {
-                _editTime(g);
-              } else if (s != null) {
-                s.enabled = v;
-                store.changed();
-              }
-            },
-          ),
-          if (s != null) ...[
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Next run'),
-              trailing: Text('${fmtDate(s.next)}, ${fmtTime(s.next)} ›', style: const TextStyle(color: C.muted)),
-              onTap: () => _editTime(g),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Repeats'),
-              trailing: DropdownButton<Repeat>(
-                value: s.repeat,
-                underline: const SizedBox.shrink(),
-                items: const [
-                  DropdownMenuItem(value: Repeat.once, child: Text('Once')),
-                  DropdownMenuItem(value: Repeat.daily, child: Text('Every day')),
-                  DropdownMenuItem(value: Repeat.weekly, child: Text('Every week')),
-                ],
-                onChanged: (r) {
-                  if (r == null) return;
-                  s.repeat = r;
-                  store.changed();
-                },
-              ),
-            ),
-            if (s.lastRun != null)
-              Text('Last run: ${fmtDate(s.lastRun!)}, ${fmtTime(s.lastRun!)}',
-                  style: const TextStyle(fontSize: 12, color: C.muted)),
-          ],
-          const SizedBox(height: 6),
-          const Text('Scheduled runs start while DotBot is open or the next time you open it.',
-              style: TextStyle(fontSize: 12, color: C.muted)),
-        ]),
+    final running = agent.isRunning(g);
+    final when = s == null || !s.enabled ? 'Not on the calendar' : '${s.repeatLabel} · next ${fmtDateTime(s.next)}';
+    return Material(
+      color: C.surface,
+      elevation: 12,
+      shadowColor: Colors.black,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: Color(0xFF3A4466)),
       ),
-    ]);
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * (open ? 0.62 : 0.3)),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // ---- always visible: title, when, think, run ----
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                    width: 4,
+                    height: 40,
+                    margin: const EdgeInsets.only(top: 4, right: 10),
+                    decoration: BoxDecoration(color: _jobColor(g), borderRadius: BorderRadius.circular(2))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(g.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(running ? 'Running now' : when,
+                        style: TextStyle(fontSize: 12, color: running ? C.amberText : C.muted)),
+                  ]),
+                ),
+                IconButton(
+                  tooltip: open ? 'Less' : 'Details and schedule',
+                  icon: Icon(open ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up),
+                  onPressed: () => setState(() => open = !open),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close, size: 20, color: C.muted),
+                  onPressed: () => AppFocus.graphId.value = null,
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Row(children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => assistant.rethink(g),
+                      icon: const Icon(Icons.psychology_alt_outlined, size: 20),
+                      label: const Text('Think'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _run,
+                      icon: Icon(running ? Icons.visibility : Icons.play_arrow),
+                      label: Text(running ? 'Watch' : 'Run now'),
+                    ),
+                  ),
+                ]),
+              ),
+
+              // ---- expanded: schedule, steps, last run, manage ----
+              if (open) ...[
+                const SizedBox(height: 14),
+                const SectionLabel('Schedule'),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.only(right: 8),
+                  title: const Text('Run on a schedule'),
+                  value: s?.enabled == true,
+                  onChanged: (v) {
+                    if (v && s == null) {
+                      _editTime();
+                    } else if (s != null) {
+                      s.enabled = v;
+                      store.changed();
+                    }
+                  },
+                ),
+                if (s != null) ...[
+                  ListTile(
+                    contentPadding: const EdgeInsets.only(right: 8),
+                    title: const Text('Next run'),
+                    trailing: Text('${fmtDateTime(s.next)} ›', style: const TextStyle(color: C.muted)),
+                    onTap: _editTime,
+                  ),
+                  ListTile(
+                    contentPadding: const EdgeInsets.only(right: 8),
+                    title: const Text('Repeats'),
+                    trailing: DropdownButton<Repeat>(
+                      value: s.repeat,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: Repeat.once, child: Text('Once')),
+                        DropdownMenuItem(value: Repeat.daily, child: Text('Every day')),
+                        DropdownMenuItem(value: Repeat.weekly, child: Text('Every week')),
+                      ],
+                      onChanged: (r) {
+                        if (r == null) return;
+                        s.repeat = r;
+                        store.changed();
+                      },
+                    ),
+                  ),
+                ],
+                const Text('Scheduled runs start while DotBot is open or the next time you open it.',
+                    style: TextStyle(fontSize: 12, color: C.muted)),
+                const SizedBox(height: 14),
+                if (g.lastRunAt != null) ...[
+                  const SectionLabel('Last run'),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${fmtDateTime(g.lastRunAt!)} · ${g.lastRunResult.isEmpty ? 'unfinished' : g.lastRunResult}',
+                    style: const TextStyle(color: C.muted),
+                  ),
+                  if (g.root.output.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, right: 8),
+                      child: Text(g.root.output, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.4)),
+                    ),
+                  const SizedBox(height: 14),
+                ],
+                SectionLabel('Steps · ${g.nodes.length - 1}'),
+                const SizedBox(height: 4),
+                for (final n in g.ordered())
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 14.0 * g.depthOf(n), top: 6, bottom: 6, right: 8),
+                      child: Row(children: [
+                        KindMark(n.kind),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(n.title, style: TextStyle(fontWeight: n.kind == TaskKind.root ? FontWeight.w600 : FontWeight.w400)),
+                            if (n.skillIds.isNotEmpty)
+                              Text(n.skillIds.map((id) => store.skillOf(id)?.name ?? '?').join(' · '),
+                                  style: const TextStyle(fontSize: 11, color: C.muted)),
+                          ]),
+                        ),
+                        if (n.needsApproval) const Icon(Icons.pan_tool_alt_outlined, size: 16, color: C.amberText),
+                        if (n.status != TaskStatus.idle) ...[const SizedBox(width: 6), StatusPill(n.status)],
+                      ]),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Rename'),
+                    onPressed: () async {
+                      final name = await askText(context, 'Rename', initial: g.title);
+                      if (name != null && name.trim().isNotEmpty) {
+                        g.root.title = name.trim();
+                        store.changed();
+                      }
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.account_tree_outlined, size: 18),
+                    label: const Text('See graph'),
+                    onPressed: () {
+                      AppFocus.graphId.value = g.id;
+                      tabIndex.value = 2;
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.delete_outline, size: 18, color: C.bad),
+                    label: const Text('Delete', style: TextStyle(color: C.bad)),
+                    onPressed: () async {
+                      final ok = await confirm(context, 'Delete "${g.title}"?', 'This removes the job and all its steps.');
+                      if (ok) {
+                        AppFocus.graphId.value = null;
+                        store.deleteGraph(g);
+                      }
+                    },
+                  ),
+                ]),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 

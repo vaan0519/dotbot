@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'agent/gmail.dart';
 import 'ai/local_ai.dart';
 import 'app.dart';
 import 'screens/do_screen.dart';
 import 'screens/plan_screen.dart';
-import 'screens/skills_screen.dart';
 import 'screens/think_screen.dart';
+import 'widgets/command_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,7 @@ Future<void> main() async {
     debugPrint('DotBot: on-device AI unavailable: $e');
   }
   unawaited(ai.load());
+  unawaited(gmail.load());
   scheduler.start();
   runApp(const DotBotApp());
 }
@@ -46,28 +48,34 @@ class Shell extends StatelessWidget {
       builder: (context, i, _) => Scaffold(
         body: SafeArea(
           bottom: false,
-          child: IndexedStack(
-            index: i,
-            children: const [ThinkScreen(), PlanScreen(), DoScreen(), SkillsScreen()],
-          ),
+          child: Column(children: [
+            Expanded(
+              child: IndexedStack(
+                index: i,
+                children: const [ThinkScreen(), PlanScreen(), DoScreen()],
+              ),
+            ),
+            // One chat for the whole app; it acts on the tab you're on.
+            const CommandBar(),
+          ]),
         ),
         bottomNavigationBar: AppBuilder(
           builder: (context) => NavigationBar(
+            height: 64,
             selectedIndex: i,
             onDestinationSelected: (v) => tabIndex.value = v,
             destinations: [
               const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Think'),
-              const NavigationDestination(icon: Icon(Icons.account_tree_outlined), selectedIcon: Icon(Icons.account_tree), label: 'Plan'),
+              const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Plan'),
               NavigationDestination(
                 icon: Badge(
                   isLabelVisible: agent.runs.isNotEmpty,
                   backgroundColor: C.amber,
-                  child: const Icon(Icons.play_arrow_outlined),
+                  child: const Icon(Icons.play_circle_outline),
                 ),
-                selectedIcon: const Icon(Icons.play_arrow),
+                selectedIcon: const Icon(Icons.play_circle),
                 label: 'Do',
               ),
-              const NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), selectedIcon: Icon(Icons.auto_awesome), label: 'Skills'),
             ],
           ),
         ),

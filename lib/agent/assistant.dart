@@ -1,0 +1,368 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../ai/gemini_ai.dart';
+import '../app.dart';
+import '../models.dart';
+import 'planner.dart';
+
+/// What the user is looking at right now. The chat bar sends this to the AI, so
+/// "rethink this" or "run it" works without naming the job.
+class AppFocus {
+  static final graphId = ValueNotifier<String?>(null); // job selected in Plan / shown in Do
+  static final nodeId = ValueNotifier<String?>(null); // task selected in Do
+  static final day = ValueNotifier<DateTime>(_today()); // day picked in the Plan calendar
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+}
+
+/// One exchange outside Think (Plan and Do show the latest one above the chat bar).
+class AssistantReply {
+  final String ask;
+  String text;
+  final List<String> done; // what was changed, in plain words
+  final bool busy;
+  AssistantReply(this.ask, this.text, {this.done = const [], this.busy = false});
+}
+
+/// The universal chat. The whole app state is written out as text (the context
+/// the AI reasons over); the AI answers in words plus a short list of actions,
+/// which the app applies to its data. Every change is one of a few safe actions,
+/// so a model mistake can't wipe your data.
+class Assistant extends ChangeNotifier {
+  AssistantReply? last;
+  bool busy = false;
+
+  // =====================================================================
+  // App state → text
+  // =====================================================================
+
+  static String _d(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static String _dt(DateTime d) =>
+      '${_d(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// The app as text: today, the screen in view, what's selected, every job with
+  /// its schedule, status and tasks, the thoughts, and the skills.
+  String stateText() {
+    final now = DateTime.now();
+    final b = StringBuffer()
+      ..writeln('NOW: ${_dt(now)} (${_wd[now.weekday - 1]})')
+      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Do (live run)'][tabIndex.value]}');
+    final fg = store.graphOf(AppFocus.graphId.value);
+    if (fg != null) {
+      final fn = fg.nodes[AppFocus.nodeId.value];
+      b.writeln('SELECTED: job ${fg.id} "${fg.title}"${fn == null ? '' : ', task ${fn.id} "${fn.title}"'}');
+    }
+    if (tabIndex.value == 1) b.writeln('CALENDAR DAY IN VIEW: ${_d(AppFocus.day.value)}');
+    final t = store.currentThought;
+    if (tabIndex.value == 0 && t != null) {
+      final linked = store.graphs.where((g) => g.thoughtId == t.id).map((g) => '${g.id} "${g.title}"').join(', ');
+      b.writeln('OPEN THOUGHT: ${t.id} "${t.title}"${linked.isEmpty ? '' : ' (about job $linked)'}');
+    }
+    b.writeln('\nJOBS (root tasks):');
+    if (store.graphs.isEmpty) b.writeln('none');
+    for (final g in store.graphs) {
+      final s = g.schedule;
+      final when = s == null || !s.enabled ? 'not scheduled' : '${s.repeatLabel.toLowerCase()}, next ${_dt(s.next)}';
+      final status = agent.isRunning(g)
+          ? 'running now'
+          : (g.lastRunAt == null ? 'never run' : 'last run ${_dt(g.lastRunAt!)} ${g.lastRunResult.isEmpty ? '' : g.lastRunResult}');
+      b.writeln('- ${g.id} "${g.title}" | $when | $status');
+      for (final n in g.ordered().skip(1).take(14)) {
+        final skill = n.skillIds.map((id) => store.skillOf(id)?.name).whereType<String>().join(', ');
+        b.writeln('${'  ' * g.depthOf(n)}- ${n.id} "${n.title}"${skill.isEmpty ? '' : ' [$skill]'}'
+            '${n.status == TaskStatus.idle ? '' : ' (${C.statusLabel(n.status).toLowerCase()})'}');
+      }
+    }
+    b.writeln('\nTHOUGHTS:');
+    for (final th in (List.of(store.thoughts)..sort((a, b) => b.updated.compareTo(a.updated))).take(8)) {
+      b.writeln('- ${th.id} "${th.title}"');
+    }
+    b.writeln('\nSKILLS: ${store.skills.map((s) => s.name).join(', ')}');
+    return b.toString();
+  }
+
+  static const _actions = '''
+Actions you can use (only these):
+{"do":"open","tab":"think|plan|do"}
+{"do":"select","job":"<job id>"}                      show a job (Plan panel / Do graph)
+{"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly"}
+{"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
+{"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly"}
+{"do":"unschedule","job":"<job id>"}
+{"do":"run","job":"<job id> or all_today"}
+{"do":"stop","job":"<job id>"}  {"do":"pause","job":"<job id>"}  {"do":"resume","job":"<job id>"}
+{"do":"approve","job":"<job id>","yes":true}
+{"do":"rethink","job":"<job id>"}                     open a thought to talk the job through
+{"do":"rename","job":"<job id>","title":"..."}
+{"do":"delete","job":"<job id>"}
+{"do":"write_skill","description":"..."}
+{"do":"new_thought","title":"..."}
+Use the SELECTED job when the user says "this", "it" or "that". Use ids from the state exactly.''';
+
+  String _system(int tab) {
+    final role = switch (tab) {
+      0 => 'The user is in Think: brainstorm with them (short, friendly, one good question at a time). '
+          'When they ask to make a task / plan / run something, use create_job (and run if they want it now). '
+          'When they ask to write a skill, use write_skill. If this thought is about a job and they want it changed '
+          '(more or fewer subtasks, other steps), use edit_job on that job.',
+      1 => 'The user is in Plan (a calendar of jobs). Help them open, create, edit, rethink, schedule and run jobs. '
+          'Dates like "tomorrow 9" are relative to NOW.',
+      _ => 'The user is in Do (watching jobs run). Help them run, pause, stop, approve or change jobs, '
+          'and add or schedule new ones without leaving the screen.',
+    };
+    return '''
+You are DotBot, the assistant that controls this app. $role
+The app's current state:
+${stateText()}
+$_actions
+Reply with ONLY this JSON: {"reply":"what you say to the user (short)","actions":[...]}
+Use "actions":[] when nothing should change.''';
+  }
+
+  // =====================================================================
+  // Sending
+  // =====================================================================
+
+  /// Sends what the user typed on [tab]. In Think the exchange goes into the open
+  /// thought; on Plan and Do it shows above the chat bar.
+  Future<void> send(String text, int tab) async {
+    text = text.trim();
+    if (text.isEmpty || busy) return;
+    if (!ai.isReady) {
+      last = AssistantReply(text, 'Set up an AI first: tap ⚙ and download an on-device model or add a Gemini key.');
+      notifyListeners();
+      return;
+    }
+    busy = true;
+    Thought? thought;
+    ChatMsg? reply;
+    final history = <AiTurn>[];
+    if (tab == 0) {
+      thought = store.currentThought ?? store.newThought();
+      if (thought.messages.isEmpty || thought.title == 'New thought') thought.title = _titleFrom(text);
+      history.addAll(thought.messages.map((m) => AiTurn(m.isUser, m.text)));
+      thought.messages.add(ChatMsg('user', text));
+      reply = ChatMsg('ai', '…');
+      thought.messages.add(reply);
+      thought.updated = DateTime.now();
+      store.changed();
+    } else {
+      last = AssistantReply(text, '', busy: true);
+    }
+    notifyListeners();
+
+    final keep = history.length > 12 ? history.sublist(history.length - 12) : history;
+    String said;
+    final done = <String>[];
+    String? graphForCard;
+    try {
+      final raw = await ai.complete(system: _system(tab), turns: [...keep, AiTurn(true, text)]);
+      final j = Planner.extractJson(raw);
+      said = (j?['reply'] ?? '').toString().trim();
+      if (j == null) said = raw.trim(); // plain answer (small models): just show it
+      for (final a in (j?['actions'] as List? ?? const [])) {
+        if (a is! Map) continue;
+        try {
+          final r = await _apply(Map<String, dynamic>.from(a), thought);
+          if (r.$1 != null) done.add(r.$1!);
+          graphForCard ??= r.$2;
+        } catch (e) {
+          done.add('Couldn\'t ${a['do']}: $e');
+        }
+      }
+      if (said.isEmpty) said = done.isEmpty ? 'Done.' : done.join('\n');
+    } catch (e) {
+      said = 'Sorry, that didn\'t work: $e';
+    }
+
+    if (reply != null && thought != null) {
+      reply.text = said + (done.isEmpty ? '' : '\n\n${done.map((d) => '✓ $d').join('\n')}');
+      reply.graphId = graphForCard;
+      thought.updated = DateTime.now();
+      store.changed();
+    } else {
+      last = AssistantReply(text, said, done: done);
+    }
+    busy = false;
+    notifyListeners();
+  }
+
+  void dismiss() {
+    last = null;
+    notifyListeners();
+  }
+
+  // =====================================================================
+  // Actions → app data
+  // =====================================================================
+
+  /// Applies one action. Returns (what changed in plain words, a job to show as a card).
+  Future<(String?, String?)> _apply(Map<String, dynamic> a, Thought? thought) async {
+    final what = (a['do'] ?? '').toString();
+    TaskGraph? job() {
+      final id = (a['job'] ?? '').toString();
+      final g = store.graphOf(id) ??
+          store.graphs.where((x) => x.title.toLowerCase() == id.toLowerCase()).firstOrNull ??
+          store.graphOf(AppFocus.graphId.value);
+      if (g == null) throw Exception('which job?');
+      return g;
+    }
+
+    switch (what) {
+      case 'open':
+        final t = switch ((a['tab'] ?? '').toString()) { 'think' => 0, 'do' => 2, _ => 1 };
+        tabIndex.value = t;
+        return (null, null);
+      case 'select':
+        final g = job()!;
+        store.selectGraph(g);
+        AppFocus.graphId.value = g.id;
+        if (g.schedule?.enabled == true) AppFocus.day.value = DateTime(g.schedule!.next.year, g.schedule!.next.month, g.schedule!.next.day);
+        return (null, g.id);
+      case 'create_job':
+        final request = (a['request'] ?? a['title'] ?? '').toString();
+        if (request.trim().isEmpty) return (null, null);
+        final ctx = thought == null
+            ? <AiTurn>[]
+            : thought.messages.where((m) => m.text != '…').map((m) => AiTurn(m.isUser, m.text)).toList();
+        final g = await planner.plan(request,
+            context: ctx.length > 8 ? ctx.sublist(ctx.length - 8) : ctx, thoughtId: thought?.id);
+        final when = _parseWhen(a['when']);
+        if (when != null) g.schedule = Schedule(next: when, repeat: _repeat(a['repeat']));
+        AppFocus.graphId.value = g.id;
+        if (when != null) AppFocus.day.value = DateTime(when.year, when.month, when.day);
+        store.changed();
+        return ('Made "${g.title}" (${g.nodes.length} tasks)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
+      case 'edit_job':
+        final g = job()!;
+        await planner.edit(g, (a['change'] ?? '').toString());
+        return ('Changed "${g.title}" (${g.nodes.length} tasks now)', g.id);
+      case 'schedule':
+        final g = job()!;
+        final when = _parseWhen(a['when']) ?? DateTime.now().add(const Duration(hours: 1));
+        g.schedule = Schedule(next: when, repeat: _repeat(a['repeat']));
+        AppFocus.day.value = DateTime(when.year, when.month, when.day);
+        store.changed();
+        return ('Scheduled "${g.title}" ${g.schedule!.repeatLabel.toLowerCase()}, next ${fmtDateTime(when)}', null);
+      case 'unschedule':
+        final g = job()!;
+        g.schedule?.enabled = false;
+        store.changed();
+        return ('Took "${g.title}" off the calendar', null);
+      case 'run':
+        if ((a['job'] ?? '').toString() == 'all_today') {
+          final today = AppFocus._today();
+          final list = store.graphs.where((g) => g.schedule?.occursOn(today) == true && !agent.isRunning(g)).toList();
+          for (final g in list) {
+            agent.run(g);
+          }
+          if (list.isNotEmpty) AppFocus.graphId.value = list.first.id;
+          tabIndex.value = 2;
+          return ('Started ${list.length} job${list.length == 1 ? '' : 's'} for today', null);
+        }
+        final g = job()!;
+        AppFocus.graphId.value = g.id;
+        agent.run(g);
+        tabIndex.value = 2;
+        return ('Started "${g.title}"', null);
+      case 'stop':
+        final g = job()!;
+        agent.stop(g);
+        return ('Stopped "${g.title}"', null);
+      case 'pause':
+        final g = job()!;
+        agent.pause(g);
+        return ('Paused "${g.title}"', null);
+      case 'resume':
+        final g = job()!;
+        agent.resume(g);
+        return ('Resumed "${g.title}"', null);
+      case 'approve':
+        final g = job()!;
+        agent.answerApproval(g, a['yes'] != false);
+        return (a['yes'] == false ? 'Skipped the step' : 'Approved the step', null);
+      case 'rethink':
+        final g = job()!;
+        rethink(g);
+        return ('Opened a thought about "${g.title}"', null);
+      case 'rename':
+        final g = job()!;
+        final title = (a['title'] ?? '').toString().trim();
+        if (title.isNotEmpty) g.root.title = title;
+        store.changed();
+        return ('Renamed to "$title"', null);
+      case 'delete':
+        final g = job()!;
+        final copy = TaskGraph.fromJson(jsonDecode(jsonEncode(g.toJson())));
+        store.deleteGraph(g);
+        _undo = () => store.addGraph(copy);
+        return ('Deleted "${g.title}"', null);
+      case 'write_skill':
+        final s = await planner.writeSkill((a['description'] ?? '').toString());
+        if (thought != null) thought.messages.lastOrNull?.skillId = s.id;
+        return ('Wrote the skill "${s.name}" (test it in Do › Skills)', null);
+      case 'new_thought':
+        final t = store.newThought((a['title'] ?? 'New thought').toString());
+        store.selectThought(t);
+        tabIndex.value = 0;
+        return (null, null);
+    }
+    return (null, null);
+  }
+
+  VoidCallback? _undo;
+  bool get canUndo => _undo != null;
+  void undo() {
+    _undo?.call();
+    _undo = null;
+    notifyListeners();
+  }
+
+  /// Opens (or starts) the thought for a job, with the job written out, in Think.
+  void rethink(TaskGraph g) {
+    var t = store.thoughts.where((x) => x.id == g.thoughtId).firstOrNull;
+    if (t == null) {
+      t = store.newThought('Rethink: ${g.title}');
+      g.thoughtId = t.id;
+      final steps = g.ordered().skip(1).map((n) => '${'  ' * (g.depthOf(n) - 1)}• ${n.title}').join('\n');
+      t.messages.add(ChatMsg('ai',
+          'Let\'s rethink "${g.title}". It has these steps now:\n$steps\n\nWhat should change? More or fewer steps, different ones, another time?',
+          graphId: g.id));
+    }
+    store.selectThought(t);
+    AppFocus.graphId.value = g.id;
+    tabIndex.value = 0;
+    store.changed();
+  }
+
+  static Repeat _repeat(dynamic r) => switch (r?.toString()) {
+        'daily' => Repeat.daily,
+        'weekly' => Repeat.weekly,
+        _ => Repeat.once,
+      };
+
+  static DateTime? _parseWhen(dynamic v) {
+    final s = (v ?? '').toString().trim();
+    if (s.isEmpty) return null;
+    return DateTime.tryParse(s.replaceFirst(' ', 'T'));
+  }
+
+  static String _titleFrom(String s) {
+    final w = s.split(RegExp(r'\s+'));
+    final t = w.take(6).join(' ');
+    return w.length > 6 ? '$t…' : t;
+  }
+}
+
+String fmtDateTime(DateTime d) {
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return '${wd[d.weekday - 1]} ${d.day} ${m[d.month - 1]}, ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}

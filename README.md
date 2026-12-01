@@ -4,11 +4,18 @@
 
 DotBot combines three things:
 
-1. **Think** — an AI chat to brainstorm. It can turn an idea into a task graph ("Make task"), write new skills ("Write skill") or plan and start a job right away ("Run now").
-2. **Plan** — every job is a DAG: a **root** task, **node** tasks (which combine their subtasks) and **leaf** tasks (which do the work with skills). Edit, reorder, test and run single tasks, ask the AI to change the graph, and schedule jobs on a calendar.
-3. **Do** — watch a run live on the graph: progress, per-task logs, outputs, pause/stop, and approval prompts for steps marked "Ask me before it runs".
+1. **Think** — a chat to brainstorm. The Brainstorm / Make task / Run now / Write skill chips just prefix your message.
+2. **Plan** (opens first) — a month calendar of jobs. Tap a day for its jobs; tap a job for a bottom panel with ▶ Run, 💭 Think (rethink the job in a new thought) and ⌃ details: schedule on/off, next run, repeat, last run, steps.
+3. **Do** — the job as a live bubble map (goal on top, steps below) with progress, logs, outputs, pause/stop and approvals, plus the **toolbox** of skills.
 
-**Skills** are what the agent can do. Prompt skills are plain-language instructions written by you or by the AI; built-in skills read web pages and save notes. Every AI-written skill is marked *untested* until you test it.
+**One chat for everything.** The chat bar sits under every tab. Each message is sent with the whole app state as text (jobs, schedules, steps, thoughts, skills) plus what's on screen and selected. The AI answers with a reply and a list of actions (create/edit/schedule/run/stop/rethink/rename/delete a job, write a skill, …) that the app applies, with Undo for deletes. So from Do you can say "add a job for tomorrow 9:00 to check the weather", or select a job and say "rethink this".
+
+**Skills** are what the agent can do: prompt skills (plain-language instructions by you or the AI) and built-in tools (web, maps, email, calendar, notes, …).
+
+## Email
+
+- **Gmail — Sign in with Google** (read-only, no password stored). Needs a one-time Google Cloud setup: enable the Gmail API, OAuth consent screen (External, add yourself as test user, scope `gmail.readonly`), an **Android** OAuth client for package `com.appdev.dotbot` with SHA-1 `38:19:37:4C:35:B6:32:73:04:FC:96:99:EF:03:19:57:AD:0A:DC:44`, and a **Web** OAuth client whose client ID you paste in *Settings › Email*.
+- **IMAP** for any provider. Gmail needs 2-step verification and an app password (spaces are stripped automatically).
 
 ## AI
 
@@ -39,4 +46,4 @@ flutter run
 
 - Scheduled jobs run while the app is open (or the next time you open it); no background runs yet.
 - On-device models are small: planning and JSON are much better with Gemini.
-- The APK is signed with the debug key (fine for testing, not for the Play Store).
+- The APK is signed with a committed test key (`android/app/dotbot-test.jks`) so builds update in place and the Google sign-in SHA-1 stays fixed. Not for the Play Store.

@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../agent/planner.dart';
-import '../ai/gemini_ai.dart';
+import '../agent/assistant.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
 import 'settings_screen.dart';
 import 'skill_screen.dart';
-
-enum ThinkMode { brainstorm, makeTask, writeSkill, runNow }
 
 class ThinkScreen extends StatefulWidget {
   const ThinkScreen({super.key});
@@ -18,88 +15,19 @@ class ThinkScreen extends StatefulWidget {
 }
 
 class _ThinkScreenState extends State<ThinkScreen> {
-  final _input = TextEditingController();
   final _scroll = ScrollController();
-  ThinkMode mode = ThinkMode.brainstorm;
-  bool busy = false;
+  int _lastCount = 0;
 
   @override
   void dispose() {
-    _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     });
-  }
-
-  Future<void> _send() async {
-    final text = _input.text.trim();
-    if (text.isEmpty || busy) return;
-    if (!ai.isReady) {
-      _openSettings();
-      return;
-    }
-    final t = store.currentThought ?? store.newThought();
-    if (t.messages.isEmpty || t.title == 'New thought') t.title = _titleFrom(text);
-    final history = t.messages.map((m) => AiTurn(m.isUser, m.text)).toList();
-    t.messages.add(ChatMsg('user', text));
-    final reply = ChatMsg('ai', '…');
-    t.messages.add(reply);
-    t.updated = DateTime.now();
-    _input.clear();
-    setState(() => busy = true);
-    store.changed();
-    _toBottom();
-
-    try {
-      switch (mode) {
-        case ThinkMode.brainstorm:
-          await ai.complete(
-            system: Planner.brainstormSystem,
-            turns: [...history, AiTurn(true, text)],
-            onPartial: (p) {
-              reply.text = p;
-              store.changed();
-              _toBottom();
-            },
-          );
-        case ThinkMode.makeTask:
-        case ThinkMode.runNow:
-          reply.text = 'Planning the task graph…';
-          store.changed();
-          final ctx = history.length > 8 ? history.sublist(history.length - 8) : history;
-          final g = await planner.plan(text, context: ctx, thoughtId: t.id);
-          reply.graphId = g.id;
-          reply.text = 'Here\'s a plan: ${g.nodes.length} tasks under "${g.title}". Open it in Plan to edit, test or schedule it.';
-          if (mode == ThinkMode.runNow) {
-            reply.text = 'Planned ${g.nodes.length} tasks and started running "${g.title}".';
-            agent.run(g);
-            tabIndex.value = 2;
-          }
-        case ThinkMode.writeSkill:
-          reply.text = 'Writing the skill…';
-          store.changed();
-          final s = await planner.writeSkill(text);
-          reply.skillId = s.id;
-          reply.text = 'I wrote the skill "${s.name}". Test it before tasks use it.';
-      }
-    } catch (e) {
-      reply.text = 'Sorry, that didn\'t work: $e';
-    }
-    t.updated = DateTime.now();
-    store.changed();
-    if (mounted) setState(() => busy = false);
-    _toBottom();
-  }
-
-  String _titleFrom(String s) {
-    final w = s.split(RegExp(r'\s+'));
-    final t = w.take(6).join(' ');
-    return w.length > 6 ? '$t…' : t;
   }
 
   void _openSettings() =>
@@ -147,6 +75,10 @@ class _ThinkScreenState extends State<ThinkScreen> {
     return AppBuilder(builder: (context) {
       final t = store.currentThought;
       final msgs = t?.messages ?? const <ChatMsg>[];
+      if (msgs.length != _lastCount) {
+        _lastCount = msgs.length;
+        _toBottom();
+      }
       return Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
@@ -201,62 +133,6 @@ class _ThinkScreenState extends State<ThinkScreen> {
                   itemBuilder: (c, i) => _Bubble(msgs[i]),
                 ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-          child: Column(children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final m in ThinkMode.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(switch (m) {
-                        ThinkMode.brainstorm => 'Brainstorm',
-                        ThinkMode.makeTask => 'Make task',
-                        ThinkMode.writeSkill => 'Write skill',
-                        ThinkMode.runNow => 'Run now',
-                      }),
-                      selected: mode == m,
-                      onSelected: (_) => setState(() => mode = m),
-                    ),
-                  ),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 5,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
-                  decoration: InputDecoration(
-                    hintText: switch (mode) {
-                      ThinkMode.brainstorm => 'Brainstorm anything…',
-                      ThinkMode.makeTask => 'Describe a job for the agent…',
-                      ThinkMode.writeSkill => 'Describe a skill to write…',
-                      ThinkMode.runNow => 'Tell the agent what to do now…',
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: IconButton.filled(
-                  tooltip: 'Send',
-                  onPressed: busy ? null : _send,
-                  icon: busy
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.arrow_forward),
-                ),
-              ),
-            ]),
-          ]),
-        ),
       ]);
     });
   }
@@ -277,7 +153,7 @@ class _Empty extends StatelessWidget {
               textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           SizedBox(height: 8),
           Text(
-            'Brainstorm an idea, tap "Make task" to turn it into a task graph, or "Write skill" to teach the agent something new.',
+            'Type below. Ask me to brainstorm, make a task, run something now or write a new skill. The chips just start the sentence for you.',
             textAlign: TextAlign.center,
             style: TextStyle(color: C.muted, height: 1.4),
           ),
@@ -375,7 +251,9 @@ class _ProposalCard extends StatelessWidget {
             child: FilledButton(
               onPressed: () {
                 store.selectGraph(g);
-                planView.value = 0;
+                AppFocus.graphId.value = g.id;
+                final s = g.schedule;
+                if (s != null && s.enabled) AppFocus.day.value = DateTime(s.next.year, s.next.month, s.next.day);
                 tabIndex.value = 1;
               },
               child: const Text('Open in Plan'),
@@ -386,6 +264,7 @@ class _ProposalCard extends StatelessWidget {
             onPressed: agent.isRunning(g)
                 ? null
                 : () {
+                    AppFocus.graphId.value = g.id;
                     agent.run(g);
                     tabIndex.value = 2;
                   },

@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/assistant.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
 import '../widgets/graph_view.dart';
+import 'skill_screen.dart';
+import 'skills_screen.dart';
 import 'task_screen.dart';
 
 class DoScreen extends StatefulWidget {
@@ -17,8 +20,8 @@ class DoScreen extends StatefulWidget {
 
 class _DoScreenState extends State<DoScreen> {
   Timer? _tick;
-  String? graphId;
-  String? nodeId;
+  String? get graphId => AppFocus.graphId.value;
+  String? get nodeId => AppFocus.nodeId.value;
 
   @override
   void initState() {
@@ -43,11 +46,13 @@ class _DoScreenState extends State<DoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AppBuilder(builder: (context) {
+    return ListenableBuilder(
+        listenable: Listenable.merge([AppFocus.graphId, AppFocus.nodeId]),
+        builder: (context, _) => AppBuilder(builder: (context) {
       final running = agent.runningGraphs.toList();
       // Show what the user picked; otherwise a running job; otherwise the current one.
       TaskGraph? g = store.graphOf(graphId);
-      if (g == null || (!agent.isRunning(g) && running.isNotEmpty && running.first.id != graphId)) {
+      if (g == null) {
         final cur = store.currentGraph;
         g = (cur != null && agent.isRunning(cur)) ? cur : (running.isNotEmpty ? running.first : cur);
       }
@@ -146,12 +151,12 @@ class _DoScreenState extends State<DoScreen> {
         ]),
         const SizedBox(height: 8),
         SizedBox(
-          height: 280,
+          height: 340,
           child: GraphView(
             graph: graph,
             live: true,
             selectedId: nodeId,
-            onTap: (n) => setState(() => nodeId = n.id == nodeId ? null : n.id),
+            onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
           ),
         ),
         if (approvalNode != null) ...[
@@ -244,15 +249,61 @@ class _DoScreenState extends State<DoScreen> {
             subtitle: Text(agent.isRunning(x) ? 'Running' : (x.lastRunResult.isEmpty ? 'Not run yet' : x.lastRunResult),
                 style: const TextStyle(color: C.muted)),
             onTap: () {
-              setState(() {
-                graphId = x.id;
-                nodeId = null;
-              });
+              AppFocus.graphId.value = x.id;
+              AppFocus.nodeId.value = null;
               Navigator.pop(c);
             },
           ),
         const SizedBox(height: 16),
       ]),
     );
+  }
+}
+
+/// Skills live here now: the tools this job uses, plus the whole toolbox.
+class _Toolbox extends StatelessWidget {
+  final TaskGraph graph;
+  const _Toolbox(this.graph);
+
+  @override
+  Widget build(BuildContext context) {
+    final used = <Skill>[
+      for (final id in {for (final n in graph.nodes.values) ...n.skillIds})
+        if (store.skillOf(id) != null) store.skillOf(id)!
+    ];
+    final mine = store.skills.where((s) => !s.builtIn && !used.contains(s)).take(6).toList();
+    Widget chip(Skill s) => ActionChip(
+          avatar: Text(skillEmoji(s)),
+          label: Text(s.name),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SkillScreen(skill: s))),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: SectionLabel('Toolbox · skills')),
+        TextButton.icon(
+          icon: const Icon(Icons.handyman_outlined, size: 18),
+          label: Text('All ${store.skills.length}'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Skills')),
+                    body: const SafeArea(child: SkillsScreen()),
+                  ))),
+        ),
+      ]),
+      if (used.isNotEmpty) ...[
+        const Text('This job uses', style: TextStyle(fontSize: 12, color: C.muted)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final s in used) chip(s)]),
+        const SizedBox(height: 10),
+      ],
+      if (mine.isNotEmpty) ...[
+        const Text('Your skills', style: TextStyle(fontSize: 12, color: C.muted)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final s in mine) chip(s)]),
+        const SizedBox(height: 10),
+      ],
+      const Text('Need a new tool? Ask below, e.g. "write a skill that summarises my inbox".',
+          style: TextStyle(fontSize: 12, color: C.muted)),
+    ]);
   }
 }

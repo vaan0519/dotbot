@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'gmail.dart';
+
 typedef Log = void Function(String text, {bool error});
 
 /// Code behind DotBot's built-in tool skills. Free public APIs or other apps
@@ -323,13 +325,18 @@ class Tools {
   }
 
   static Future<String> _readEmail(int count, bool unreadOnly, Log? log) async {
+    if (gmail.connected) return gmail.read(count, unreadOnly: unreadOnly, log: log);
     final acc = await EmailAccount.load();
-    if (acc == null) throw Exception('No email account set up. Add one in AI settings › Email.');
+    if (acc == null) throw Exception('No email account set up. Sign in with Google or add IMAP in AI settings › Email.');
     final client = ImapClient(isLogEnabled: false);
     try {
       log?.call('Connecting to ${acc.host}');
       await client.connectToServer(acc.host, acc.port, isSecure: true);
-      await client.login(acc.user, acc.password);
+      try {
+        await client.login(acc.user, acc.password);
+      } catch (e) {
+        throw Exception(EmailAccount.explain(e, acc.host));
+      }
       await client.selectInbox();
       final res = await client.fetchRecentMessages(messageCount: unreadOnly ? 30 : count, criteria: 'BODY.PEEK[]');
       final msgs = res.messages.reversed.where((m) => !unreadOnly || !m.isSeen).take(count).toList();
@@ -387,7 +394,26 @@ class EmailAccount {
   final int port;
   final String user;
   final String password;
-  const EmailAccount(this.host, this.port, this.user, this.password);
+  EmailAccount(String host, this.port, String user, String password)
+      : host = host.trim(),
+        user = user.trim(),
+        // Google shows app passwords as "abcd efgh ijkl mnop": the spaces are not part of it.
+        password = password.replaceAll(RegExp(r'\s'), '');
+
+  /// Turns raw IMAP errors into something a person can act on.
+  static String explain(Object e, String host) {
+    final t = e.toString();
+    final low = t.toLowerCase();
+    if (low.contains('authenticationfailed') || low.contains('invalid credentials') || low.contains('login failed') || low.contains('[auth')) {
+      return host.contains('gmail')
+          ? 'Gmail rejected the login. Use a 16-letter app password (not your normal password) from myaccount.google.com/apppasswords — it needs 2-step verification on. Or use "Sign in with Google" instead.'
+          : 'The server rejected the email or password.';
+    }
+    if (low.contains('socket') || low.contains('host') || low.contains('handshake') || low.contains('timed out')) {
+      return 'Could not reach $host. Check the server name, port (usually 993) and your internet.';
+    }
+    return t.replaceFirst('Exception: ', '');
+  }
 
   static const _s = FlutterSecureStorage();
 
@@ -410,8 +436,12 @@ class EmailAccount {
   /// Checks the login works.
   Future<void> test() async {
     final c = ImapClient(isLogEnabled: false);
-    await c.connectToServer(host, port, isSecure: true);
-    await c.login(user, password);
+    try {
+      await c.connectToServer(host, port, isSecure: true);
+      await c.login(user, password);
+    } catch (e) {
+      throw Exception(explain(e, host));
+    }
     try {
       await c.logout();
     } catch (_) {}

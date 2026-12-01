@@ -21,6 +21,7 @@ dependencies:
   file_picker: ^13.3.3          # import a model file
   geolocator: ^13.0.1           # "where am I" skill
   enough_mail: ">=2.1.6 <4.0.0" # read email over IMAP (no backend)
+  google_sign_in: ^7.2.0 # Gmail read-only via Sign in with Google
   add_2_calendar: ^3.0.1        # add calendar events
   share_plus: ">=13.0.0 <15.0.0" # share text to other apps
 
