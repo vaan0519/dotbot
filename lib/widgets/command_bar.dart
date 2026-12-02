@@ -107,14 +107,20 @@ class _CommandBarState extends State<CommandBar> {
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 0 && r != null) _ReplyCard(r),
+            // Centred when they fit; scrolls sideways when they don't.
             SizedBox(
               height: 28,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final (label, text, now) in _chips(tab))
-                    _Hint(label, onTap: assistant.busy ? null : () => _prefix(text, sendNow: now)),
-                ],
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: box.maxWidth),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      for (final (label, text, now) in _chips(tab))
+                        _Hint(label, onTap: assistant.busy ? null : () => _prefix(text, sendNow: now)),
+                    ]),
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 4),
