@@ -166,7 +166,7 @@ class _DoScreenState extends State<DoScreen> {
         GraphView(
           graph: graph,
           live: true,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.5, // fixed: half the screen
           selectedId: nodeId,
           onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
         ),

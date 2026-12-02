@@ -129,13 +129,17 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
 
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final maxH = math.min(widget.maxHeight, box.maxHeight);
-      // Scale so the whole graph fits; never blow it up past 100 %.
-      final scale = math.min(1.0, math.min(w / content.width, maxH / content.height));
-      final viewH = content.height * scale;
+      // Fixed height (half the screen from Execute); the graph is fitted to the
+      // width, keeping a gutter on both sides so the ◎ button never covers it.
+      final viewH = math.min(widget.maxHeight, box.maxHeight);
+      const gutter = 36.0;
+      final scale = math.min(1.0, math.min((w - 2 * gutter) / content.width, viewH / content.height));
       // The child fills the view exactly at the fitted scale, graph centred in it.
-      final childW = math.max(content.width, w / scale);
+      final childW = w / scale;
+      final childH = viewH / scale;
       final shift = (childW - content.width) / 2;
+      final shiftY = (childH - content.height) / 2;
+      final maxH = viewH;
       final key = '${g.id}:${g.nodes.length}:${w.round()}:${maxH.round()}';
       if (key != _fittedFor) {
         _fittedFor = key;
@@ -158,11 +162,11 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
             boundaryMargin: EdgeInsets.zero,
             child: SizedBox(
               width: childW,
-              height: content.height,
+              height: childH,
               child: Stack(children: [
                 Positioned(
                   left: shift,
-                  top: 0,
+                  top: shiftY,
                   width: content.width,
                   height: content.height,
                   child: AnimatedBuilder(
@@ -196,14 +200,17 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
             ),
           ),
           Positioned(
-            right: 6,
-            bottom: 6,
+            right: 4,
+            bottom: 4,
             child: Material(
               color: C.surface2.withValues(alpha: 0.9),
               shape: const CircleBorder(),
               child: IconButton(
                 tooltip: 'Recentre',
-                iconSize: 20,
+                iconSize: 16,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                padding: EdgeInsets.zero,
                 icon: Icon(Icons.center_focus_strong_outlined, color: C.muted),
                 onPressed: () => _tc.value = _home.clone(),
               ),
