@@ -54,13 +54,21 @@ class _CommandBarState extends State<CommandBar> {
       1 => [
           ('New job', 'New job tomorrow 09:00: ', false),
           if (g != null) ('Run "${_short(g.title)}"', 'Run this job now', true),
+          if (g != null) ('Edit', 'Change this job: ', false),
           if (g != null) ('Rethink', 'Rethink this job', true),
           ('Run today\'s jobs', 'Run all of today\'s jobs', true),
         ],
+      _ when AppFocus.executeView.value == 1 => [
+          ('New skill', 'Write a skill that ', false),
+          ('Improve a skill', 'Change the skill ', false),
+        ],
       _ => [
+          if (g != null && agent.stuckNode(g) != null) ('Retry', 'Retry the stuck step', true),
+          if (g != null && agent.stuckNode(g) != null) ('Skip it', 'Skip the stuck step', true),
+          if (g != null && agent.isRunning(g) && agent.stuckNode(g) == null) ('Skip step', 'Skip the current step', true),
           if (g != null && agent.isRunning(g)) ('Pause', 'Pause this job', true),
           if (g != null && !agent.isRunning(g)) ('Run again', 'Run this job again', true),
-          if (g != null) ('Fewer steps', 'Change this job: fewer, simpler steps', true),
+          if (g != null) ('Edit', 'Change this job: ', false),
           ('Add for tomorrow', 'Add a job for tomorrow 09:00: ', false),
           ('New skill', 'Write a skill that ', false),
         ],
@@ -72,7 +80,7 @@ class _CommandBarState extends State<CommandBar> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, store, agent]),
+      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, AppFocus.executeView, store, agent]),
       builder: (context, _) {
         final tab = tabIndex.value;
         final r = assistant.last;

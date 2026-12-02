@@ -4,6 +4,7 @@ import '../agent/assistant.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../widgets/job_edit_sheet.dart';
 import 'task_screen.dart';
 
 /// Plan: a month calendar of jobs. Pick a day to see its jobs; tap a job for
@@ -411,12 +412,20 @@ class _JobPanelState extends State<_JobPanel> {
                       label: const Text('Think'),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => showJobEditSheet(context, g),
+                      icon: const Icon(Icons.edit_note, size: 20),
+                      label: const Text('Edit'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
                       onPressed: _run,
                       icon: Icon(running ? Icons.visibility : Icons.play_arrow),
-                      label: Text(running ? 'Watch' : 'Run now'),
+                      label: Text(running ? 'Watch' : 'Run'),
                     ),
                   ),
                 ]),

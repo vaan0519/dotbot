@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/assistant.dart';
+import '../agent/executor.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
 import '../widgets/graph_view.dart';
+import '../widgets/job_edit_sheet.dart';
 import 'skill_screen.dart';
 import 'skills_screen.dart';
 import 'task_screen.dart';
@@ -47,7 +49,7 @@ class _DoScreenState extends State<DoScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-        listenable: Listenable.merge([AppFocus.graphId, AppFocus.nodeId]),
+        listenable: Listenable.merge([AppFocus.graphId, AppFocus.nodeId, AppFocus.executeView]),
         builder: (context, _) => AppBuilder(builder: (context) {
       final running = agent.runningGraphs.toList();
       // Show what the user picked; otherwise a running job; otherwise the current one.
@@ -58,7 +60,11 @@ class _DoScreenState extends State<DoScreen> {
       }
       if (g == null) {
         return Column(children: [
-          const TabHeader(title: 'Execute', subtitle: 'Nothing to run yet'),
+          TabHeader(title: 'Execute', subtitle: AppFocus.executeView.value == 1 ? 'Skills · ${store.skills.length}' : 'Nothing to run yet'),
+          const _ViewSwitch(),
+          if (AppFocus.executeView.value == 1)
+            const Expanded(child: SkillsScreen())
+          else
           Expanded(
             child: Center(
               child: Padding(
@@ -95,10 +101,11 @@ class _DoScreenState extends State<DoScreen> {
         statusColor = C.muted;
       }
 
+      final skillsView = AppFocus.executeView.value == 1;
       return Column(children: [
         TabHeader(
           title: 'Execute',
-          subtitle: graph.title,
+          subtitle: skillsView ? 'Skills · ${store.skills.length}' : graph.title,
           onSubtitleTap: () => _pick(context),
           actions: [
             HeaderButton(icon: Icons.swap_vert, tooltip: 'Switch job', onPressed: () => _pick(context)),
@@ -117,6 +124,10 @@ class _DoScreenState extends State<DoScreen> {
               ),
           ],
         ),
+        const _ViewSwitch(),
+        if (skillsView)
+          const Expanded(child: SkillsScreen())
+        else
         Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
         Row(children: [
@@ -159,6 +170,8 @@ class _DoScreenState extends State<DoScreen> {
           selectedId: nodeId,
           onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
         ),
+        const SizedBox(height: 8),
+        _StepCard(graph: graph, run: run),
         if (approvalNode != null) ...[
           const SizedBox(height: 8),
           Card2(
@@ -286,11 +299,7 @@ class _Toolbox extends StatelessWidget {
         TextButton.icon(
           icon: const Icon(Icons.handyman_outlined, size: 18),
           label: Text('All ${store.skills.length}'),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Skills')),
-                    body: const SafeArea(child: SkillsScreen()),
-                  ))),
+          onPressed: () => AppFocus.executeView.value = 1,
         ),
       ]),
       if (used.isNotEmpty) ...[
@@ -307,6 +316,142 @@ class _Toolbox extends StatelessWidget {
       ],
       Text('Need a new tool? Ask below, e.g. "write a skill that summarises my inbox".',
           style: TextStyle(fontSize: 12, color: C.muted)),
+    ]);
+  }
+}
+
+/// Job | Skills, under the Execute header.
+class _ViewSwitch extends StatelessWidget {
+  const _ViewSwitch();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: AppFocus.executeView,
+        builder: (context, v, _) => _build(v),
+      );
+
+  Widget _build(int v) {
+    Widget tab(int i, String label) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => AppFocus.executeView.value = i,
+            child: Container(
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: v == i ? C.surface : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: v == i ? Border.all(color: C.border) : null,
+              ),
+              child: Text(label,
+                  style: TextStyle(
+                      fontSize: 13, fontWeight: v == i ? FontWeight.w600 : FontWeight.w500, color: v == i ? C.text : C.muted)),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [tab(0, 'Job'), tab(1, 'Skills')]),
+      ),
+    );
+  }
+}
+
+/// Controls for one step: the stuck one first, else the one you tapped, else the running one.
+class _StepCard extends StatelessWidget {
+  final TaskGraph graph;
+  final RunState? run;
+  const _StepCard({required this.graph, required this.run});
+
+  @override
+  Widget build(BuildContext context) {
+    final stuck = agent.stuckNode(graph);
+    final sel = graph.nodes[AppFocus.nodeId.value];
+    final cur = graph.nodes[run?.currentNodeId];
+    final n = stuck ?? sel ?? (run != null && run!.approvalNodeId == null ? cur : null);
+    void open(TaskNode x) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: x)));
+
+    final jobRow = Row(children: [
+      TextButton.icon(
+        onPressed: () => showJobEditSheet(context, graph),
+        icon: const Icon(Icons.edit_note, size: 18),
+        label: const Text('Edit job'),
+      ),
+      if (planner.canRevert(graph))
+        TextButton.icon(
+          onPressed: () => planner.revert(graph),
+          icon: const Icon(Icons.undo, size: 18),
+          label: const Text('Undo change'),
+        ),
+    ]);
+    if (n == null) return jobRow;
+
+    final isStuck = stuck?.id == n.id;
+    final running = run != null && n.status == TaskStatus.running && run!.currentNodeId == n.id;
+    final secs = n.startedAt == null ? 0 : DateTime.now().difference(n.startedAt!).inSeconds;
+    final willSkip = run?.skipIds.contains(n.id) == true;
+    final (String line, Color color) = isStuck
+        ? ('Stuck: it failed. Retry, skip it, or stop the job.', C.bad)
+        : running
+            ? (secs > 30 ? 'Working for ${secs}s — skip it if it seems stuck.' : 'Working… ${secs}s', C.amberText)
+            : willSkip
+                ? ('Will be skipped', C.muted)
+                : (C.statusLabel(n.status), n.status == TaskStatus.idle ? C.muted : C.status(n.status));
+
+    final small = ButtonStyle(visualDensity: VisualDensity.compact, minimumSize: WidgetStateProperty.all(const Size(0, 36)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Card2(
+        color: isStuck ? C.badFill : null,
+        borderColor: isStuck ? C.badBorder : (running ? C.amberBorder : null),
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text(nodeEmoji(n), style: const TextStyle(fontSize: 18)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: C.text)),
+                Text(line, style: TextStyle(fontSize: 12, color: color)),
+              ]),
+            ),
+            if (sel != null && !isStuck)
+              IconButton(
+                tooltip: 'Close',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 18, color: C.muted),
+                onPressed: () => AppFocus.nodeId.value = null,
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (isStuck) ...[
+              FilledButton.icon(style: small, onPressed: () => agent.retry(graph), icon: const Icon(Icons.refresh, size: 18), label: const Text('Retry')),
+              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip')),
+            ] else if (running)
+              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip step'))
+            else if (run != null && !willSkip && (n.status == TaskStatus.waiting || n.status == TaskStatus.idle))
+              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip when it comes'))
+            else if (run == null)
+              OutlinedButton.icon(
+                  style: small,
+                  onPressed: () => agent.run(graph, from: n),
+                  icon: const Icon(Icons.play_arrow, size: 18),
+                  label: Text(n.kind == TaskKind.root ? 'Run job' : 'Run just this')),
+            if (run != null)
+              OutlinedButton.icon(
+                  style: small.copyWith(foregroundColor: WidgetStateProperty.all(C.bad)),
+                  onPressed: () => agent.stop(graph),
+                  icon: const Icon(Icons.stop, size: 18),
+                  label: const Text('Stop job')),
+            OutlinedButton.icon(style: small, onPressed: () => open(n), icon: const Icon(Icons.tune, size: 18), label: const Text('Details & edit')),
+          ]),
+        ]),
+      ),
+      jobRow,
     ]);
   }
 }

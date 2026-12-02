@@ -13,6 +13,7 @@ class AppFocus {
   static final graphId = ValueNotifier<String?>(null); // job selected in Plan / shown in Do
   static final nodeId = ValueNotifier<String?>(null); // task selected in Do
   static final day = ValueNotifier<DateTime>(_today()); // day picked in the Plan calendar
+  static final executeView = ValueNotifier<int>(0); // Execute shows 0 the job, 1 the skills
 
   static DateTime _today() {
     final n = DateTime.now();
@@ -74,6 +75,16 @@ class Assistant extends ChangeNotifier {
           ? 'running now'
           : (g.lastRunAt == null ? 'never run' : 'last run ${_dt(g.lastRunAt!)} ${g.lastRunResult.isEmpty ? '' : g.lastRunResult}');
       b.writeln('- ${g.id} "${g.title}" | $when | $status');
+      final r = agent.runOf(g);
+      if (r != null) {
+        final cur = g.nodes[r.currentNodeId];
+        final stuck = agent.stuckNode(g);
+        final ask = g.nodes[r.approvalNodeId];
+        b.writeln('  RUN: ${r.paused ? 'paused' : 'running'}'
+            '${cur == null ? '' : ', at ${cur.id} "${cur.title}"'}'
+            '${stuck == null ? '' : ', STUCK on ${stuck.id} "${stuck.title}" (failed; waiting for retry/skip/stop)'}'
+            '${ask == null ? '' : ', waiting for approval of ${ask.id} "${ask.title}"'}');
+      }
       for (final n in g.ordered().skip(1).take(14)) {
         final skill = n.skillIds.map((id) => store.skillOf(id)?.name).whereType<String>().join(', ');
         b.writeln('${'  ' * g.depthOf(n)}- ${n.id} "${n.title}"${skill.isEmpty ? '' : ' [$skill]'}'
@@ -84,13 +95,13 @@ class Assistant extends ChangeNotifier {
     for (final th in (List.of(store.thoughts)..sort((a, b) => b.updated.compareTo(a.updated))).take(8)) {
       b.writeln('- ${th.id} "${th.title}"');
     }
-    b.writeln('\nSKILLS: ${store.skills.map((s) => s.name).join(', ')}');
+    b.writeln('\nSKILLS: ${store.skills.map((s) => '${s.name}${s.builtIn ? '' : ' (mine)'}').join(', ')}');
     return b.toString();
   }
 
   static const _actions = '''
 Actions you can use (only these):
-{"do":"open","tab":"think|plan|do"}
+{"do":"open","tab":"think|plan|execute|skills"}
 {"do":"select","job":"<job id>"}                      show a job (Plan panel / Execute graph)
 {"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly"}
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
@@ -99,12 +110,19 @@ Actions you can use (only these):
 {"do":"run","job":"<job id> or all_today"}
 {"do":"stop","job":"<job id>"}  {"do":"pause","job":"<job id>"}  {"do":"resume","job":"<job id>"}
 {"do":"approve","job":"<job id>","yes":true}
+{"do":"skip","job":"<job id>","task":"<task id>"}      skip a step (running, stuck or later); the job carries on
+{"do":"retry","job":"<job id>"}                        retry the step the job is stuck on
+{"do":"run_step","job":"<job id>","task":"<task id>"}  run just this step (and its subtasks)
+{"do":"edit_task","job":"<job id>","task":"<task id>","title":"...","instructions":"...","skill":"skill name","needsApproval":false}  change one step directly (give only what changes)
+{"do":"revert","job":"<job id>"}                       undo the last change to the job's steps
+{"do":"edit_skill","skill":"<skill name>","change":"<what to change>"}
 {"do":"rethink","job":"<job id>"}                     open a thought to talk the job through
 {"do":"rename","job":"<job id>","title":"..."}
 {"do":"delete","job":"<job id>"}
 {"do":"write_skill","description":"..."}
 {"do":"new_thought","title":"..."}
-Use the SELECTED job when the user says "this", "it" or "that". Use ids from the state exactly.''';
+Use the SELECTED job/task when the user says "this", "it" or "that". Use ids from the state exactly.
+Every action works from every screen: e.g. while a job runs in Execute the user can add or edit other jobs, or skip/retry steps of the running one.''';
 
   String _system(int tab) {
     final role = switch (tab) {
@@ -114,7 +132,8 @@ Use the SELECTED job when the user says "this", "it" or "that". Use ids from the
           '(more or fewer subtasks, other steps), use edit_job on that job.',
       1 => 'The user is in Plan (a calendar of jobs). Help them open, create, edit, rethink, schedule and run jobs. '
           'Dates like "tomorrow 9" are relative to NOW.',
-      _ => 'The user is in Execute (watching jobs run). Help them run, pause, stop, approve or change jobs, '
+      _ => 'The user is in Execute (watching jobs run, or browsing skills). Help them run, pause, stop, approve, '
+          'skip or retry steps, change jobs or skills, '
           'and add or schedule new ones without leaving the screen.',
     };
     return '''
@@ -215,10 +234,22 @@ Use "actions":[] when nothing should change.''';
       return g;
     }
 
+    TaskNode task(TaskGraph g) {
+      final id = (a['task'] ?? '').toString();
+      final n = g.nodes[id] ??
+          g.nodes.values.where((x) => x.title.toLowerCase() == id.toLowerCase()).firstOrNull ??
+          g.nodes[AppFocus.nodeId.value] ??
+          agent.stuckNode(g) ??
+          g.nodes[agent.runOf(g)?.currentNodeId];
+      if (n == null) throw Exception('which step?');
+      return n;
+    }
+
     switch (what) {
       case 'open':
-        final t = switch ((a['tab'] ?? '').toString()) { 'think' => 0, 'do' => 2, _ => 1 };
-        tabIndex.value = t;
+        final tab = (a['tab'] ?? '').toString();
+        tabIndex.value = switch (tab) { 'think' => 0, 'do' || 'execute' || 'skills' => 2, _ => 1 };
+        if (tabIndex.value == 2) AppFocus.executeView.value = tab == 'skills' ? 1 : 0;
         return (null, null);
       case 'select':
         final g = job()!;
@@ -288,6 +319,44 @@ Use "actions":[] when nothing should change.''';
         final g = job()!;
         agent.answerApproval(g, a['yes'] != false);
         return (a['yes'] == false ? 'Skipped the step' : 'Approved the step', null);
+      case 'skip':
+        final g = job()!;
+        final n = task(g);
+        agent.skip(g, n.id);
+        return ('Skipping "${n.title}"', null);
+      case 'retry':
+        final g = job()!;
+        final n = agent.stuckNode(g);
+        agent.retry(g);
+        return (n == null ? 'Nothing to retry' : 'Retrying "${n.title}"', null);
+      case 'run_step':
+        final g = job()!;
+        final n = task(g);
+        if (agent.isRunning(g)) return ('"${g.title}" is already running', null);
+        AppFocus.graphId.value = g.id;
+        AppFocus.nodeId.value = n.id;
+        agent.run(g, from: n);
+        return ('Running "${n.title}"', null);
+      case 'edit_task':
+        final g = job()!;
+        final n = task(g);
+        planner.snapshot(g);
+        if (a['title'] != null) n.title = a['title'].toString();
+        if (a['instructions'] != null) n.instructions = a['instructions'].toString();
+        if (a['needsApproval'] is bool) n.needsApproval = a['needsApproval'] as bool;
+        final sk = a['skill'] == null ? null : store.skillByName(a['skill'].toString());
+        if (sk != null) n.skillIds = [sk.id];
+        store.changed();
+        return ('Changed step "${n.title}"', null);
+      case 'revert':
+        final g = job()!;
+        return (planner.revert(g) ? 'Undid the last change to "${g.title}"' : 'No earlier version of "${g.title}"', null);
+      case 'edit_skill':
+        final name = (a['skill'] ?? '').toString();
+        final sk = store.skillByName(name);
+        if (sk == null) return ('No skill called "$name"', null);
+        await _editSkill(sk, (a['change'] ?? '').toString());
+        return ('Updated the skill "${sk.name}"', null);
       case 'rethink':
         final g = job()!;
         rethink(g);
@@ -315,6 +384,26 @@ Use "actions":[] when nothing should change.''';
         return (null, null);
     }
     return (null, null);
+  }
+
+  /// Rewrites a skill's description and instructions as asked.
+  Future<void> _editSkill(Skill sk, String change) async {
+    final raw = await ai.complete(
+      system: 'You improve a skill (instructions an AI agent follows). '
+          'Reply with ONLY JSON: {"name":"...","description":"...","instructions":"..."}',
+      turns: [
+        AiTurn(true,
+            'Skill: ${jsonEncode({'name': sk.name, 'description': sk.description, 'instructions': sk.instructions})}\nChange: $change')
+      ],
+    );
+    final j = Planner.extractJson(raw);
+    if (j == null) throw Exception('could not change the skill');
+    if (!sk.builtIn && (j['name'] ?? '').toString().trim().isNotEmpty) sk.name = j['name'].toString().trim();
+    if (j['description'] != null) sk.description = j['description'].toString();
+    if (j['instructions'] != null) sk.instructions = j['instructions'].toString();
+    sk.version++;
+    sk.testStatus = 'untested';
+    store.changed();
   }
 
   VoidCallback? _undo;

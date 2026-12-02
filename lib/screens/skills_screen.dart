@@ -58,11 +58,9 @@ class _SkillsScreenState extends State<SkillsScreen> {
             'untested' => s.testStatus != 'passed',
             _ => true,
           });
-      return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-        const SectionLabel('Skills'),
-        const SizedBox(height: 2),
-        const Text('What your agent can do', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 12),
+      return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        Text('What your agent can do. Tap a skill to see, edit or test it.', style: TextStyle(fontSize: 13, color: C.muted)),
+        const SizedBox(height: 10),
         Card2(
           borderColor: C.borderStrong,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

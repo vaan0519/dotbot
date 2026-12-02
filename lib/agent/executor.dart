@@ -18,6 +18,13 @@ class RunState {
   Completer<bool>? approval;
   String? approvalNodeId;
   Completer<void>? _resume;
+
+  /// Steps the user asked to skip before they start.
+  final Set<String> skipIds = {};
+  Completer<void>? _skipNow; // completes when the user skips the running step
+  /// A step that failed and waits for the user: retry, skip or stop.
+  String? stuckNodeId;
+  Completer<String>? _stuck;
   final DateTime started = DateTime.now();
   RunState(this.graphId);
 }
@@ -93,8 +100,41 @@ class Agent extends ChangeNotifier {
     s.stopped = true;
     final a = s.approval;
     if (a != null && !a.isCompleted) a.complete(false);
+    final st = s._stuck;
+    if (st != null && !st.isCompleted) st.complete('stop');
+    final k = s._skipNow;
+    if (k != null && !k.isCompleted) k.complete();
     resume(g);
   }
+
+  /// Skips a step: the running one right away, a later one when it comes up.
+  /// The job carries on with the next step.
+  void skip(TaskGraph g, String nodeId) {
+    final s = runs[g.id];
+    final n = g.nodes[nodeId];
+    if (s == null || n == null) return;
+    if (s.stuckNodeId == nodeId) {
+      s._stuck?.complete('skip');
+    } else if (s.approvalNodeId == nodeId) {
+      answerApproval(g, false);
+    } else if (s.currentNodeId == nodeId && n.status == TaskStatus.running) {
+      final k = s._skipNow;
+      if (k != null && !k.isCompleted) k.complete();
+    } else if (n.status == TaskStatus.waiting || n.status == TaskStatus.idle) {
+      s.skipIds.add(nodeId);
+      n.log('Will be skipped.');
+      _changed();
+    }
+  }
+
+  /// Tries a stuck step again.
+  void retry(TaskGraph g) {
+    final st = runs[g.id]?._stuck;
+    if (st != null && !st.isCompleted) st.complete('retry');
+  }
+
+  /// The step a run is stuck on (failed and waiting for the user), if any.
+  TaskNode? stuckNode(TaskGraph g) => g.nodes[runs[g.id]?.stuckNodeId];
 
   void answerApproval(TaskGraph g, bool approved) {
     final a = runs[g.id]?.approval;
@@ -111,6 +151,14 @@ class Agent extends ChangeNotifier {
   Future<bool> _runNode(TaskGraph g, TaskNode n, RunState s) async {
     await _checkpoint(s);
     if (s.stopped) return false;
+    if (s.skipIds.remove(n.id)) {
+      for (final x in g.subtree(n)) {
+        x.status = TaskStatus.skipped;
+      }
+      n.log('Skipped by you.');
+      _changed();
+      return true;
+    }
 
     // Children first, in order. A failed child stops its parent.
     for (final c in g.children(n)) {
@@ -137,9 +185,9 @@ class Agent extends ChangeNotifier {
       s.approvalNodeId = null;
       if (!yes || s.stopped) {
         n.status = TaskStatus.skipped;
-        n.log('Not approved.', error: true);
+        n.log(s.stopped ? 'Stopped.' : 'Skipped (not approved).', error: s.stopped);
         _changed();
-        return false;
+        return !s.stopped; // a skipped step lets the job carry on
       }
       n.log('Approved.');
     }
@@ -149,20 +197,59 @@ class Agent extends ChangeNotifier {
     n.startedAt = DateTime.now();
     _changed();
 
-    for (var attempt = 0; attempt <= n.retries; attempt++) {
-      try {
-        if (attempt > 0) n.log('Retry $attempt…');
-        n.output = await _work(g, n, inputFor(g, n));
-        n.status = TaskStatus.done;
-        n.finishedAt = DateTime.now();
-        n.log('Done.');
+    while (true) {
+      for (var attempt = 0; attempt <= n.retries; attempt++) {
+        try {
+          if (attempt > 0) n.log('Retry $attempt…');
+          final skipNow = s._skipNow = Completer<void>();
+          final out = await Future.any<String?>([
+            _work(g, n, inputFor(g, n)),
+            skipNow.future.then((_) => null),
+          ]);
+          s._skipNow = null;
+          if (out == null) {
+            n.status = TaskStatus.skipped;
+            n.finishedAt = DateTime.now();
+            n.log(s.stopped ? 'Stopped.' : 'Skipped by you.');
+            _changed();
+            return !s.stopped;
+          }
+          n.output = out;
+          n.status = TaskStatus.done;
+          n.finishedAt = DateTime.now();
+          n.log('Done.');
+          _changed();
+          return true;
+        } catch (e) {
+          s._skipNow = null;
+          n.log('Error: $e', error: true);
+          _changed();
+          if (s.stopped) break;
+        }
+      }
+      if (s.stopped) break;
+      // Stuck: wait for the user to retry, skip or stop.
+      n.status = TaskStatus.failed;
+      s.stuckNodeId = n.id;
+      final st = s._stuck = Completer<String>();
+      n.log('Stuck here. Retry, skip or stop?', error: true);
+      _changed();
+      final d = await st.future;
+      s._stuck = null;
+      s.stuckNodeId = null;
+      if (d == 'retry' && !s.stopped) {
+        n.status = TaskStatus.running;
+        n.startedAt = DateTime.now();
+        _changed();
+        continue;
+      }
+      if (d == 'skip' && !s.stopped) {
+        n.status = TaskStatus.skipped;
+        n.log('Skipped by you.');
         _changed();
         return true;
-      } catch (e) {
-        n.log('Error: $e', error: true);
-        _changed();
-        if (s.stopped) break;
       }
+      break;
     }
     n.status = TaskStatus.failed;
     n.finishedAt = DateTime.now();

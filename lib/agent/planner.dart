@@ -114,6 +114,31 @@ Reply with ONLY this JSON:
   }
 
   /// Changes an existing graph from a plain-language request ("add a step that…").
+  // ---------- edit history (for "Undo change" / revert) ----------
+  final Map<String, List<String>> _history = {};
+
+  /// Saves the job's steps so the next change can be undone.
+  void snapshot(TaskGraph g) {
+    final h = _history.putIfAbsent(g.id, () => []);
+    h.add(jsonEncode(g.toJson()));
+    if (h.length > 10) h.removeAt(0);
+  }
+
+  bool canRevert(TaskGraph g) => _history[g.id]?.isNotEmpty == true;
+
+  /// Puts back the steps as they were before the last change.
+  bool revert(TaskGraph g) {
+    final h = _history[g.id];
+    if (h == null || h.isEmpty) return false;
+    final old = TaskGraph.fromJson(jsonDecode(h.removeLast()));
+    g.nodes
+      ..clear()
+      ..addAll(old.nodes);
+    g.rootId = old.rootId;
+    store.changed();
+    return true;
+  }
+
   Future<void> edit(TaskGraph g, String request) async {
     final current = g.ordered().map((n) => {
           'id': n.id,
@@ -126,12 +151,14 @@ Reply with ONLY this JSON:
 You edit a task tree for an on-device AI agent. Available skills:
 ${_skillList()}
 Reply with ONLY JSON listing changes:
-{"add":[{"parent":"existing task id","title":"...","instructions":"...","skill":"skill name"}],"update":[{"id":"...","title":"...","instructions":"..."}],"remove":["task id"]}''';
+{"add":[{"parent":"existing task id","title":"...","instructions":"...","skill":"skill name","needsApproval":false}],"update":[{"id":"...","title":"...","instructions":"...","skill":"skill name","needsApproval":false}],"remove":["task id"]}
+Add new steps as children of the task they belong under (the root for top-level steps), after its existing children.''';
     final raw = await ai.complete(system: system, turns: [
       AiTurn(true, 'Tasks: ${jsonEncode(current.toList())}\nChange: $request'),
     ]);
     final j = extractJson(raw);
     if (j == null) throw Exception('The AI did not return a change I could apply. Try rephrasing.');
+    snapshot(g);
     for (final id in (j['remove'] as List? ?? const [])) {
       final n = g.nodes[id.toString()];
       if (n != null) g.remove(n);
@@ -142,6 +169,9 @@ Reply with ONLY JSON listing changes:
       if (n == null) continue;
       if (u['title'] != null) n.title = u['title'].toString();
       if (u['instructions'] != null) n.instructions = u['instructions'].toString();
+      if (u['needsApproval'] is bool) n.needsApproval = u['needsApproval'] as bool;
+      final sk = u['skill'] == null ? null : store.skillByName(u['skill'].toString());
+      if (sk != null) n.skillIds = [sk.id];
     }
     for (final a in (j['add'] as List? ?? const [])) {
       if (a is! Map) continue;
@@ -149,6 +179,7 @@ Reply with ONLY JSON listing changes:
       final c = g.addChild(parent, (a['title'] ?? 'Step').toString(), instructions: (a['instructions'] ?? '').toString());
       final sk = store.skillByName((a['skill'] ?? '').toString());
       c.skillIds.add(sk?.id ?? 'builtin_think');
+      if (a['needsApproval'] == true) c.needsApproval = true;
     }
     store.changed();
   }
