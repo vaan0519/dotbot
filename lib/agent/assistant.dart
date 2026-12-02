@@ -107,10 +107,10 @@ class Assistant extends ChangeNotifier {
 Actions you can use (only these):
 {"do":"open","tab":"think|plan|execute|skills"}
 {"do":"select","job":"<job id>"}                      show a job (Plan panel / Execute graph)
-{"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly","run_now":false}
+{"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly|monthly|yearly","run_now":false}
    set "run_now":true when the user wants it done now ("run it now", "do it now")
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
-{"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly"}
+{"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly|monthly|yearly"}
 {"do":"unschedule","job":"<job id>"}
 {"do":"run","job":"<job id> or all_today"}
 {"do":"stop","job":"<job id>"}  {"do":"pause","job":"<job id>"}  {"do":"resume","job":"<job id>"}
@@ -512,6 +512,8 @@ Use "actions":[] when nothing should change.''';
   static Repeat _repeat(dynamic r) => switch (r?.toString()) {
         'daily' => Repeat.daily,
         'weekly' => Repeat.weekly,
+        'monthly' => Repeat.monthly,
+        'yearly' => Repeat.yearly,
         _ => Repeat.once,
       };
 

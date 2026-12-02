@@ -7,7 +7,7 @@ enum TaskKind { root, node, leaf }
 
 enum TaskStatus { idle, waiting, running, needsApproval, done, failed, skipped }
 
-enum Repeat { once, daily, weekly }
+enum Repeat { once, daily, weekly, monthly, yearly }
 
 T _enum<T extends Enum>(List<T> values, dynamic name, T fallback) {
   for (final v in values) {
@@ -222,7 +222,21 @@ class Schedule {
   Repeat repeat;
   DateTime? lastRun;
 
-  Schedule({this.enabled = true, required this.next, this.repeat = Repeat.once, this.lastRun});
+  /// Day of the month monthly/yearly runs aim for (so the 31st stays the 31st
+  /// after a short month). Taken from [next] when not set.
+  int? anchorDay;
+
+  Schedule({this.enabled = true, required this.next, this.repeat = Repeat.once, this.lastRun, this.anchorDay});
+
+  static int _daysIn(int y, int m) => DateTime(y, m + 1, 0).day;
+
+  /// The date [months] months after [from], on [day] (or the month's last day).
+  static DateTime _addMonths(DateTime from, int months, int day) {
+    final y = from.year + (from.month - 1 + months) ~/ 12;
+    final m = (from.month - 1 + months) % 12 + 1;
+    final d = day > _daysIn(y, m) ? _daysIn(y, m) : day;
+    return DateTime(y, m, d, from.hour, from.minute);
+  }
 
   /// Moves [next] past [now] according to [repeat]. Returns false when a one-off schedule is used up.
   bool advance(DateTime now) {
@@ -240,6 +254,14 @@ class Schedule {
           next = next.add(const Duration(days: 7));
         }
         return true;
+      case Repeat.monthly:
+      case Repeat.yearly:
+        final day = anchorDay ??= next.day;
+        final step = repeat == Repeat.monthly ? 1 : 12;
+        while (!next.isAfter(now)) {
+          next = _addMonths(next, step, day);
+        }
+        return true;
     }
   }
 
@@ -252,13 +274,19 @@ class Schedule {
       Repeat.once => d == n,
       Repeat.daily => true,
       Repeat.weekly => d.difference(n).inDays % 7 == 0,
+      Repeat.monthly => d.day == _clampDay(d, anchorDay ?? next.day),
+      Repeat.yearly => d.month == next.month && d.day == _clampDay(d, anchorDay ?? next.day),
     };
   }
+
+  static int _clampDay(DateTime d, int day) => day > _daysIn(d.year, d.month) ? _daysIn(d.year, d.month) : day;
 
   String get repeatLabel => switch (repeat) {
         Repeat.once => 'Once',
         Repeat.daily => 'Every day',
         Repeat.weekly => 'Every week',
+        Repeat.monthly => 'Every month',
+        Repeat.yearly => 'Every year',
       };
 
   Map<String, dynamic> toJson() => {
@@ -266,6 +294,7 @@ class Schedule {
         'next': next.toIso8601String(),
         'repeat': repeat.name,
         'lastRun': lastRun?.toIso8601String(),
+        if (anchorDay != null) 'anchorDay': anchorDay,
       };
 
   factory Schedule.fromJson(Map<String, dynamic> j) => Schedule(
@@ -273,6 +302,7 @@ class Schedule {
         next: DateTime.tryParse(j['next'] ?? '') ?? DateTime.now(),
         repeat: _enum(Repeat.values, j['repeat'], Repeat.once),
         lastRun: DateTime.tryParse(j['lastRun'] ?? ''),
+        anchorDay: (j['anchorDay'] as num?)?.toInt(),
       );
 }
 

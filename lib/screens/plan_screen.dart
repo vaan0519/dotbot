@@ -431,6 +431,7 @@ class _JobPanelState extends State<_JobPanel> {
     final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(s.next));
     if (time == null) return;
     s.next = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    s.anchorDay = null; // monthly/yearly follow the newly picked day
     s.enabled = true;
     g.schedule = s;
     AppFocus.day.value = DateTime(date.year, date.month, date.day);
@@ -556,10 +557,13 @@ class _JobPanelState extends State<_JobPanel> {
                         DropdownMenuItem(value: Repeat.once, child: Text('Once')),
                         DropdownMenuItem(value: Repeat.daily, child: Text('Every day')),
                         DropdownMenuItem(value: Repeat.weekly, child: Text('Every week')),
+                        DropdownMenuItem(value: Repeat.monthly, child: Text('Every month')),
+                        DropdownMenuItem(value: Repeat.yearly, child: Text('Every year')),
                       ],
                       onChanged: (r) {
                         if (r == null) return;
                         s.repeat = r;
+                        s.anchorDay = null;
                         store.changed();
                       },
                     ),
