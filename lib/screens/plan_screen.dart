@@ -163,13 +163,14 @@ class _PlanScreenState extends State<PlanScreen> {
                   ),
                 ),
               for (final g in onDay) _JobTile(g, time: fmtTime(g.schedule!.next), selected: g.id == selected?.id),
-              for (final g in ranOnly) _JobTile(g, time: 'ran', selected: g.id == selected?.id),
+              for (final g in ranOnly) _JobTile(g, time: 'ran\n${fmtTime(g.lastRunAt!)}', selected: g.id == selected?.id),
 
               if (unscheduled.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 SectionLabel('Not on the calendar · ${unscheduled.length}'),
                 const SizedBox(height: 8),
-                for (final g in unscheduled) _JobTile(g, time: '—', selected: g.id == selected?.id),
+                for (final g in unscheduled)
+                  _JobTile(g, time: g.schedule == null ? '—' : 'off\n${fmtTime(g.schedule!.next)}', selected: g.id == selected?.id),
               ],
             ],
           ),
@@ -301,13 +302,6 @@ class _JobTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
-          width: 48,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(time, style: TextStyle(fontSize: 12, color: C.muted)),
-          ),
-        ),
         Expanded(
           child: Material(
             color: selected ? C.rootFill : C.surface,
@@ -326,6 +320,14 @@ class _JobTile extends StatelessWidget {
                 child: Row(children: [
                   Container(width: 4, height: 38, decoration: BoxDecoration(color: _jobColor(g), borderRadius: BorderRadius.circular(2))),
                   const SizedBox(width: 10),
+                  // the time, big enough to scan the day at a glance
+                  SizedBox(
+                    width: 50,
+                    child: Text(time,
+                        maxLines: 2,
+                        style: TextStyle(fontSize: time.length > 5 ? 12 : 15, fontWeight: FontWeight.w700, color: C.text, height: 1.2)),
+                  ),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
