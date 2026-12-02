@@ -61,7 +61,8 @@ class _PlanScreenState extends State<PlanScreen> {
         final selected = store.graphOf(AppFocus.graphId.value);
         final onDay = _jobsOn(day);
         final ranOnly = store.graphs.where((g) => _ranOn(g, day) && !onDay.contains(g)).toList();
-        final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList();
+        final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList()
+          ..sort((a, b) => (a.schedule?.next ?? a.created).compareTo(b.schedule?.next ?? b.created));
 
         void goTo(DateTime d) {
           AppFocus.day.value = DateTime(d.year, d.month, d.day);
@@ -162,8 +163,14 @@ class _PlanScreenState extends State<PlanScreen> {
                     style: TextStyle(color: C.muted, height: 1.4),
                   ),
                 ),
-              for (final g in onDay) _JobTile(g, time: fmtTime(g.schedule!.next), selected: g.id == selected?.id),
-              for (final g in ranOnly) _JobTile(g, time: 'ran\n${fmtTime(g.lastRunAt!)}', selected: g.id == selected?.id),
+              // Scheduled and already-run jobs together, earliest first.
+              for (final (g, _) in [
+                for (final g in onDay) (g, _minutes(g)),
+                for (final g in ranOnly) (g, g.lastRunAt!.hour * 60 + g.lastRunAt!.minute),
+              ]..sort((a, b) => a.$2.compareTo(b.$2)))
+                _JobTile(g,
+                    time: onDay.contains(g) ? fmtTime(g.schedule!.next) : 'ran\n${fmtTime(g.lastRunAt!)}',
+                    selected: g.id == selected?.id),
 
               if (unscheduled.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -372,7 +379,7 @@ class PlanJobOverlay extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([tabIndex, AppFocus.graphId, store, agent]),
       builder: (context, _) {
-        if (AppFocus.graphId.value == null) _JobPanelState._editedFor = null;
+        if (AppFocus.graphId.value == null) AppFocus.editShownFor = null;
         final g = tabIndex.value == 1 ? store.graphOf(AppFocus.graphId.value) : null;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
@@ -398,15 +405,12 @@ class _JobPanel extends StatefulWidget {
 class _JobPanelState extends State<_JobPanel> {
   bool open = false;
 
-  /// The job whose Edit sheet already opened, so it shows once per selection
-  /// (not again when you come back to Plan).
-  static String? _editedFor;
-
   @override
   void initState() {
     super.initState();
-    if (_editedFor != widget.g.id) {
-      _editedFor = widget.g.id;
+    // Once per job picked, not again when you come back to Plan.
+    if (AppFocus.editShownFor != widget.g.id) {
+      AppFocus.editShownFor = widget.g.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && tabIndex.value == 1) showJobEditSheet(context, widget.g);
       });
@@ -616,7 +620,7 @@ class _JobPanelState extends State<_JobPanel> {
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.account_tree_outlined, size: 18),
-                    label: const Text('See graph'),
+                    label: const Text('See Graph'),
                     onPressed: () {
                       AppFocus.graphId.value = g.id;
                       tabIndex.value = 2;

@@ -75,7 +75,7 @@ class _DoScreenState extends State<DoScreen> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
-                child: Text('Make a job in Think or Plan, or ask the chat below.',
+                child: Text('Make A Job In Think Or Plan, Or Ask The Chat Below.',
                     textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
               ),
             ),
@@ -124,7 +124,7 @@ class _DoScreenState extends State<DoScreen> {
               HeaderButton(
                 icon: Icons.play_arrow,
                 color: C.accent,
-                tooltip: graph.lastRunAt == null ? 'Run' : 'Run again',
+                tooltip: graph.lastRunAt == null ? 'Run' : 'Run Again',
                 onPressed: () => agent.run(graph),
               ),
           ],
@@ -217,7 +217,7 @@ class _DoScreenState extends State<DoScreen> {
             TextButton(
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: current))),
-              child: const Text('Open task'),
+              child: const Text('Open Task'),
             ),
           ]),
           LogList(current.logs.reversed.take(12).toList()),
@@ -340,13 +340,13 @@ class _StepCard extends StatelessWidget {
       TextButton.icon(
         onPressed: () => showJobEditSheet(context, graph),
         icon: const Icon(Icons.edit_note, size: 18),
-        label: const Text('Edit job'),
+        label: const Text('Edit Job'),
       ),
       if (planner.canRevert(graph))
         TextButton.icon(
           onPressed: () => planner.revert(graph),
           icon: const Icon(Icons.undo, size: 18),
-          label: const Text('Undo change'),
+          label: const Text('Undo Change'),
         ),
     ]);
     if (n == null) return jobRow;
@@ -393,22 +393,22 @@ class _StepCard extends StatelessWidget {
               FilledButton.icon(style: small, onPressed: () => agent.retry(graph), icon: const Icon(Icons.refresh, size: 18), label: const Text('Retry')),
               OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip')),
             ] else if (running)
-              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip step'))
+              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip Step'))
             else if (run != null && !willSkip && (n.status == TaskStatus.waiting || n.status == TaskStatus.idle))
-              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip when it comes'))
+              OutlinedButton.icon(style: small, onPressed: () => agent.skip(graph, n.id), icon: const Icon(Icons.skip_next, size: 18), label: const Text('Skip When It Comes'))
             else if (run == null)
               OutlinedButton.icon(
                   style: small,
                   onPressed: () => agent.run(graph, from: n),
                   icon: const Icon(Icons.play_arrow, size: 18),
-                  label: Text(n.kind == TaskKind.root ? 'Run job' : 'Run just this')),
+                  label: Text(n.kind == TaskKind.root ? 'Run Job' : 'Run Just This')),
             if (run != null)
               OutlinedButton.icon(
                   style: small.copyWith(foregroundColor: WidgetStateProperty.all(C.bad)),
                   onPressed: () => agent.stop(graph),
                   icon: const Icon(Icons.stop, size: 18),
-                  label: const Text('Stop job')),
-            OutlinedButton.icon(style: small, onPressed: () => open(n), icon: const Icon(Icons.tune, size: 18), label: const Text('Details & edit')),
+                  label: const Text('Stop Job')),
+            OutlinedButton.icon(style: small, onPressed: () => open(n), icon: const Icon(Icons.tune, size: 18), label: const Text('Details & Edit')),
           ]),
         ]),
       ),

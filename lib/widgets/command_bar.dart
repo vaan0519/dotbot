@@ -36,37 +36,59 @@ class _CommandBarState extends State<CommandBar> {
       assistant.send(p, tabIndex.value);
       return;
     }
-    final rest = _c.text.trimLeft();
+    // Swap any earlier hint ("Brainstorm: ", "Make a task: "…) for the new one.
+    var rest = _c.text.trimLeft();
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final h in _allPrefixes) {
+        if (h.trim().isNotEmpty && rest.toLowerCase().startsWith(h.trim().toLowerCase())) {
+          rest = rest.substring(h.trim().length).trimLeft();
+          changed = true;
+        }
+      }
+    }
     _c.text = '$p$rest';
     _c.selection = TextSelection.collapsed(offset: _c.text.length);
     _focus.requestFocus();
   }
+
+  /// Every hint text the chips can put at the start of the message (longest first).
+  static final _allPrefixes = [
+    'Make a task and run it now:',
+    'Add a job for tomorrow 09:00:',
+    'New job tomorrow 09:00:',
+    'Change this job:',
+    'Write a skill that',
+    'Make a task:',
+    'Brainstorm:',
+  ];
 
   List<(String, String, bool)> _chips(int tab) {
     final g = store.graphOf(AppFocus.graphId.value);
     return switch (tab) {
       0 => [
           ('Brainstorm', 'Brainstorm: ', false),
-          ('Make task', 'Make a task: ', false),
-          ('Run now', 'Make a task and run it now: ', false),
-          ('Write skill', 'Write a skill that ', false),
+          ('Make Task', 'Make a task: ', false),
+          ('Run Now', 'Make a task and run it now: ', false),
+          ('Write Skill', 'Write a skill that ', false),
         ],
       1 => [
-          ('New job', 'New job tomorrow 09:00: ', false),
+          ('New Job', 'New job tomorrow 09:00: ', false),
           if (g != null) ('Run "${_short(g.title)}"', 'Run this job now', true),
           if (g != null) ('Edit', 'Change this job: ', false),
           if (g != null) ('Rethink', 'Rethink this job', true),
-          ('Run today\'s jobs', 'Run all of today\'s jobs', true),
+          ('Run Today\'s Jobs', 'Run all of today\'s jobs', true),
         ],
       _ => [
           if (g != null && agent.stuckNode(g) != null) ('Retry', 'Retry the stuck step', true),
-          if (g != null && agent.stuckNode(g) != null) ('Skip it', 'Skip the stuck step', true),
-          if (g != null && agent.isRunning(g) && agent.stuckNode(g) == null) ('Skip step', 'Skip the current step', true),
+          if (g != null && agent.stuckNode(g) != null) ('Skip It', 'Skip the stuck step', true),
+          if (g != null && agent.isRunning(g) && agent.stuckNode(g) == null) ('Skip Step', 'Skip the current step', true),
           if (g != null && agent.isRunning(g)) ('Pause', 'Pause this job', true),
-          if (g != null && !agent.isRunning(g)) ('Run again', 'Run this job again', true),
+          if (g != null && !agent.isRunning(g)) ('Run Again', 'Run this job again', true),
           if (g != null) ('Edit', 'Change this job: ', false),
-          ('Add for tomorrow', 'Add a job for tomorrow 09:00: ', false),
-          ('New skill', 'Write a skill that ', false),
+          ('Add For Tomorrow', 'Add a job for tomorrow 09:00: ', false),
+          ('New Skill', 'Write a skill that ', false),
         ],
     };
   }
@@ -86,7 +108,7 @@ class _CommandBarState extends State<CommandBar> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 0 && r != null) _ReplyCard(r),
             SizedBox(
-              height: 26,
+              height: 28,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
@@ -196,12 +218,21 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(label, style: TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w500)),
+    // A soft, rounded suggestion pill (iOS style): tinted, no hard background.
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: C.accent.withValues(alpha: C.dark ? 0.16 : 0.10),
+        shape: StadiumBorder(side: BorderSide(color: C.accent.withValues(alpha: 0.25), width: 0.6)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            child: Text(label,
+                style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600, letterSpacing: -0.1)),
+          ),
+        ),
       ),
     );
   }

@@ -261,14 +261,14 @@ class _SkillScreenState extends State<SkillScreen> {
                     s.testStatus = 'failed';
                     store.changed();
                   },
-                  child: const Text('Mark failed'),
+                  child: const Text('Mark Failed'),
                 ),
                 TextButton(
                   onPressed: () {
                     s.testStatus = 'passed';
                     store.changed();
                   },
-                  child: const Text('Mark tested'),
+                  child: const Text('Mark Tested'),
                 ),
               ]),
             ],
@@ -279,7 +279,7 @@ class _SkillScreenState extends State<SkillScreen> {
             : SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                  child: FilledButton(onPressed: _save, child: Text(isNew ? 'Add skill' : 'Save skill')),
+                  child: FilledButton(onPressed: _save, child: Text(isNew ? 'Add Skill' : 'Save Skill')),
                 ),
               ),
       );

@@ -107,11 +107,11 @@ class _JobEditSheetState extends State<JobEditSheet> {
                 height: 26,
                 child: ListView(scrollDirection: Axis.horizontal, children: [
                   for (final (l, p) in const [
-                    ('Add a step', 'Add a step that '),
-                    ('Fewer steps', 'Use fewer, simpler steps. '),
-                    ('Split a step', 'Split the step '),
-                    ('Ask me first', 'Ask me before any step that sends or posts. '),
-                    ('Change a skill', 'Use the skill '),
+                    ('Add A Step', 'Add a step that '),
+                    ('Fewer Steps', 'Use fewer, simpler steps. '),
+                    ('Split A Step', 'Split the step '),
+                    ('Ask Me First', 'Ask me before any step that sends or posts. '),
+                    ('Change A Skill', 'Use the skill '),
                   ])
                     InkWell(
                       borderRadius: BorderRadius.circular(8),
@@ -139,7 +139,7 @@ class _JobEditSheetState extends State<JobEditSheet> {
                   TextButton.icon(
                     onPressed: busy ? null : () => setState(() => msg = planner.revert(g) ? 'Undid the last change' : null),
                     icon: const Icon(Icons.undo, size: 18),
-                    label: const Text('Undo change'),
+                    label: const Text('Undo Change'),
                   ),
                 const Spacer(),
                 FilledButton.icon(

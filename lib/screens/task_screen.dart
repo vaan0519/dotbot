@@ -153,7 +153,7 @@ class _TaskScreenState extends State<TaskScreen> {
                       _save();
                       Navigator.pop(context);
                     },
-                    child: const Text('Save task'),
+                    child: const Text('Save Task'),
                   ),
                 ),
               ]),
@@ -210,7 +210,7 @@ class _TaskScreenState extends State<TaskScreen> {
               ),
           ActionChip(
             avatar: Icon(Icons.add, size: 16, color: C.accent),
-            label: Text('Add or write skill', style: TextStyle(color: C.accent)),
+            label: Text('Add Or Write Skill', style: TextStyle(color: C.accent)),
             onPressed: _pickSkill,
           ),
         ]),

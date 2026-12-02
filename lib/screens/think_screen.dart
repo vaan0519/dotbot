@@ -236,7 +236,7 @@ class _ProposalCard extends StatelessWidget {
                 if (s != null && s.enabled) AppFocus.day.value = DateTime(s.next.year, s.next.month, s.next.day);
                 tabIndex.value = 1;
               },
-              child: const Text('Open in Plan'),
+              child: const Text('Open In Plan'),
             ),
           ),
           const SizedBox(width: 8),
@@ -278,7 +278,7 @@ class _SkillCard extends StatelessWidget {
         FilledButton.tonal(
           onPressed: () =>
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => SkillScreen(skill: s))),
-          child: const Text('Review & test'),
+          child: const Text('Review & Test'),
         ),
       ]),
     );

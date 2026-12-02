@@ -129,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   store.loadDemo();
                   if (context.mounted) toast(context, 'Demo data loaded.');
                 },
-                child: const Text('Load demo data'),
+                child: const Text('Load Demo Data'),
               ),
               const SizedBox(height: 8),
               OutlinedButton(
@@ -139,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   store.clearAll();
                   if (context.mounted) toast(context, 'All data cleared.');
                 },
-                child: Text('Clear all data', style: TextStyle(color: C.bad)),
+                child: Text('Clear All Data', style: TextStyle(color: C.bad)),
               ),
             ]),
           ),
@@ -221,7 +221,7 @@ class ModelSection extends StatelessWidget {
                   'Frees the space on this phone. You can download a different model afterwards.');
               if (ok) await ai.deleteLocal();
             },
-            child: const Text('Delete model'),
+            child: const Text('Delete Model'),
           ),
         ];
       case LocalState.downloading:
@@ -237,7 +237,7 @@ class ModelSection extends StatelessWidget {
           const SizedBox(height: 4),
           Text('You can leave the app; Android keeps downloading in the background.',
               style: TextStyle(fontSize: 12, color: C.muted)),
-          TextButton(onPressed: ai.cancelDownload, child: const Text('Cancel download')),
+          TextButton(onPressed: ai.cancelDownload, child: const Text('Cancel Download')),
         ];
       case LocalState.none:
       case LocalState.failed:
@@ -255,7 +255,7 @@ class ModelSection extends StatelessWidget {
           ),
           TextButton(
             onPressed: ai.importing ? null : () => _import(context),
-            child: Text(ai.importing ? 'Copying the model…' : 'Import a file (.litertlm) instead'),
+            child: Text(ai.importing ? 'Copying The Model…' : 'Import A File (.litertlm) Instead'),
           ),
         ];
     }
@@ -595,7 +595,7 @@ class _GmailSectionState extends State<GmailSection> {
               icon: busy
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.login),
-              label: const Text('Sign in with Google'),
+              label: const Text('Sign In With Google'),
             )
           else
             OutlinedButton(
@@ -607,7 +607,7 @@ class _GmailSectionState extends State<GmailSection> {
             ),
           TextButton(
             onPressed: () => setState(() => showSetup = !showSetup),
-            child: Text(showSetup ? 'Hide setup' : 'One-time setup (Google Cloud)'),
+            child: Text(showSetup ? 'Hide Setup' : 'One-Time Setup (Google Cloud)'),
           ),
           if (showSetup) ...[
             Text(
@@ -720,7 +720,7 @@ class _EmailSectionState extends State<EmailSection> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('Create a Gmail app password'),
+            label: const Text('Create A Gmail App Password'),
             onPressed: () => launchUrl(Uri.parse('https://myaccount.google.com/apppasswords'), mode: LaunchMode.inAppBrowserView),
           ),
         ),
@@ -754,7 +754,7 @@ class _EmailSectionState extends State<EmailSection> {
           onPressed: busy ? null : _save,
           child: busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(saved ? 'Update & test' : 'Connect & test'),
+              : Text(saved ? 'Update & Test' : 'Connect & Test'),
         ),
         if (saved)
           TextButton(

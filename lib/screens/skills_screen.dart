@@ -87,7 +87,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
             TextButton(
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SkillScreen(writeNew: true))),
-              child: const Text('Or write one yourself'),
+              child: const Text('Or Write One Yourself'),
             ),
           ]),
         ),

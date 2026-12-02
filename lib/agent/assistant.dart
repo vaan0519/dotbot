@@ -13,6 +13,8 @@ class AppFocus {
   static final graphId = ValueNotifier<String?>(null); // job selected in Plan / shown in Do
   static final nodeId = ValueNotifier<String?>(null); // task selected in Do
   static final day = ValueNotifier<DateTime>(_today()); // day picked in the Plan calendar
+  /// The job whose Edit sheet Plan already opened (it opens once per job picked).
+  static String? editShownFor;
   static final executeView = ValueNotifier<int>(0); // set to 1 to open the skills page (Execute opens it)
 
   static DateTime _today() {
@@ -105,7 +107,8 @@ class Assistant extends ChangeNotifier {
 Actions you can use (only these):
 {"do":"open","tab":"think|plan|execute|skills"}
 {"do":"select","job":"<job id>"}                      show a job (Plan panel / Execute graph)
-{"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly"}
+{"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly","run_now":false}
+   set "run_now":true when the user wants it done now ("run it now", "do it now")
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
 {"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly"}
 {"do":"unschedule","job":"<job id>"}
@@ -182,6 +185,9 @@ Use "actions":[] when nothing should change.''';
     }
     notifyListeners();
 
+    // "Run Now" (or saying "run it now") makes a new job start right away, even if
+    // the model forgets the run_now flag.
+    _runNow = RegExp(r'\b(run|do|start) (it )?(right )?now\b', caseSensitive: false).hasMatch(text);
     final keep = history.length > 12 ? history.sublist(history.length - 12) : history;
     String said;
     final done = <String>[];
@@ -295,7 +301,15 @@ Use "actions":[] when nothing should change.''';
         AppFocus.graphId.value = g.id;
         if (when != null) AppFocus.day.value = DateTime(when.year, when.month, when.day);
         store.changed();
-        // Show it in Plan with its Edit sheet open (a "run" action after this moves on to Execute).
+        if (a['run_now'] == true || _runNow) {
+          // Straight to Execute, no Edit sheet.
+          _runNow = false;
+          AppFocus.editShownFor = g.id; // don't pop the Edit sheet later in Plan
+          agent.run(g);
+          tabIndex.value = 2;
+          return ('Made "${g.title}" (${g.nodes.length} tasks) and started it', null);
+        }
+        // Show it in Plan with its Edit sheet open.
         tabIndex.value = 1;
         return ('Made "${g.title}" (${g.nodes.length} tasks)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
       case 'edit_job':
@@ -327,8 +341,9 @@ Use "actions":[] when nothing should change.''';
         }
         final g = job()!;
         AppFocus.graphId.value = g.id;
-        agent.run(g);
         tabIndex.value = 2;
+        if (agent.isRunning(g)) return (null, null); // already started (e.g. by run_now)
+        agent.run(g);
         return ('Started "${g.title}"', null);
       case 'stop':
         final g = job()!;
@@ -468,6 +483,7 @@ Use "actions":[] when nothing should change.''';
     store.changed();
   }
 
+  bool _runNow = false;
   VoidCallback? _undo;
   bool get canUndo => _undo != null;
   void undo() {
