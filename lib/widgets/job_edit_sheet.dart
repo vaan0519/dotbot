@@ -135,6 +135,12 @@ class _JobEditSheetState extends State<JobEditSheet> {
               ),
               const SizedBox(height: 10),
               Row(children: [
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('Done'),
+                ),
+                const SizedBox(width: 4),
                 if (planner.canRevert(g))
                   TextButton.icon(
                     onPressed: busy ? null : () => setState(() => msg = planner.revert(g) ? 'Undid the last change' : null),
