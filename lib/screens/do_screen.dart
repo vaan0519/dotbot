@@ -108,7 +108,7 @@ class _DoScreenState extends State<DoScreen> {
           subtitle: skillsView ? 'Skills · ${store.skills.length}' : graph.title,
           onSubtitleTap: () => _pick(context),
           actions: [
-            HeaderButton(icon: Icons.swap_vert, tooltip: 'Switch job', onPressed: () => _pick(context)),
+            HeaderButton(icon: Icons.notes, tooltip: 'All jobs', onPressed: () => _pick(context)),
             if (run != null)
               HeaderButton(
                 icon: run.paused ? Icons.play_arrow : Icons.pause,

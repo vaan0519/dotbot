@@ -18,6 +18,7 @@ class PlanScreen extends StatefulWidget {
 
 class _PlanScreenState extends State<PlanScreen> {
   late DateTime month; // first day of the month in view
+  bool weekly = false; // calendar shows one week instead of the month
 
   @override
   void initState() {
@@ -62,18 +63,43 @@ class _PlanScreenState extends State<PlanScreen> {
         final ranOnly = store.graphs.where((g) => _ranOn(g, day) && !onDay.contains(g)).toList();
         final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList();
 
-        void toToday() {
-          AppFocus.day.value = _today;
-          setState(() => month = DateTime(_today.year, _today.month));
+        void goTo(DateTime d) {
+          AppFocus.day.value = DateTime(d.year, d.month, d.day);
+          setState(() => month = DateTime(d.year, d.month));
         }
+
+        Future<void> pickDate() async {
+          final d = await showDatePicker(
+            context: context,
+            initialDate: day,
+            firstDate: DateTime(2020),
+            lastDate: DateTime(_today.year + 5, 12, 31),
+            helpText: 'Show jobs for',
+          );
+          if (d != null) goTo(d);
+        }
+
+        void step(int dir) {
+          if (weekly) {
+            goTo(day.add(Duration(days: 7 * dir)));
+          } else {
+            setState(() => month = DateTime(month.year, month.month + dir));
+          }
+        }
+
+        final monday = day.subtract(Duration(days: day.weekday - 1));
 
         return Column(children: [
           TabHeader(
             title: 'Plan',
             subtitle: day == _today ? 'Today · ${fmtDate(day)}' : fmtDate(day),
-            onSubtitleTap: toToday,
+            onSubtitleTap: pickDate,
             actions: [
-              HeaderButton(icon: Icons.today_outlined, tooltip: 'Go to today', onPressed: toToday),
+              HeaderButton(
+                icon: weekly ? Icons.calendar_view_month : Icons.calendar_view_week,
+                tooltip: weekly ? 'Show the month' : 'Show one week',
+                onPressed: () => setState(() => weekly = !weekly),
+              ),
               HeaderButton(icon: Icons.add, tooltip: 'New job on this day', onPressed: _newJob),
             ],
           ),
@@ -84,23 +110,35 @@ class _PlanScreenState extends State<PlanScreen> {
             children: [
               Row(children: [
                 IconButton(
-                    tooltip: 'Previous month',
+                    tooltip: weekly ? 'Previous week' : 'Previous month',
                     visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)),
+                    onPressed: () => step(-1),
                     icon: Icon(Icons.chevron_left, color: C.muted)),
                 Expanded(
-                  child: Text(_monthName(month),
-                      textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.text)),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(weekly ? 'Week of ${fmtDate(monday)}' : _monthName(month),
+                        key: ValueKey(weekly ? 'w$monday' : 'm$month'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.text)),
+                  ),
                 ),
+                if (day != _today)
+                  TextButton(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () => goTo(_today),
+                    child: const Text('Today'),
+                  ),
                 IconButton(
-                    tooltip: 'Next month',
+                    tooltip: weekly ? 'Next week' : 'Next month',
                     visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)),
+                    onPressed: () => step(1),
                     icon: Icon(Icons.chevron_right, color: C.muted)),
               ]),
               const SizedBox(height: 4),
               _MonthGrid(
-                month: month,
+                month: weekly ? DateTime(day.year, day.month) : month,
+                weekly: weekly,
                 selected: day,
                 today: _today,
                 jobsOn: _jobsOn,
@@ -154,12 +192,13 @@ class _PlanScreenState extends State<PlanScreen> {
 
 class _MonthGrid extends StatelessWidget {
   final DateTime month;
+  final bool weekly;
   final DateTime selected;
   final DateTime today;
   final List<TaskGraph> Function(DateTime) jobsOn;
   final ValueChanged<DateTime> onPick;
   const _MonthGrid(
-      {required this.month, required this.selected, required this.today, required this.jobsOn, required this.onPick});
+      {required this.month, this.weekly = false, required this.selected, required this.today, required this.jobsOn, required this.onPick});
 
   @override
   Widget build(BuildContext context) {
@@ -173,10 +212,17 @@ class _MonthGrid extends StatelessWidget {
           Expanded(child: Center(child: Text(d, style: TextStyle(fontSize: 11, color: C.muted)))),
       ]),
       const SizedBox(height: 4),
+      // In week view the other rows fold away smoothly, leaving the picked day's week.
       for (var r = 0; r < rows; r++)
-        Row(children: [
-          for (var c = 0; c < 7; c++) Expanded(child: _cell(cells[r * 7 + c])),
-        ]),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeInOutCubic,
+          child: !weekly || cells.sublist(r * 7, r * 7 + 7).contains(selected)
+              ? Row(children: [
+                  for (var c = 0; c < 7; c++) Expanded(child: _cell(cells[r * 7 + c])),
+                ])
+              : const SizedBox(width: double.infinity),
+        ),
     ]);
   }
 

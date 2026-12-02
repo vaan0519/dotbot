@@ -189,8 +189,8 @@ class TabHeader extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
         child: Row(children: [
-          Text(title, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.text, letterSpacing: -0.3)),
-          const SizedBox(width: 10),
+          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.muted)),
+          const SizedBox(width: 8),
           Expanded(
             child: subtitle == null
                 ? const SizedBox.shrink()
@@ -198,9 +198,16 @@ class TabHeader extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     onTap: onSubtitleTap,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(subtitle!,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.muted)),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(children: [
+                        Flexible(
+                          child: Text(subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.text, letterSpacing: -0.2)),
+                        ),
+                        if (onSubtitleTap != null) Icon(Icons.expand_more, size: 20, color: C.muted),
+                      ]),
                     ),
                   ),
           ),
