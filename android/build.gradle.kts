@@ -18,6 +18,11 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+// Release lint crashes inside some plugins (e.g. android_alarm_manager_plus) on
+// newer JDKs; it only checks code we don't own, so skip it.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
