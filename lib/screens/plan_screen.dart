@@ -18,7 +18,7 @@ class PlanScreen extends StatefulWidget {
 
 class _PlanScreenState extends State<PlanScreen> {
   late DateTime month; // first day of the month in view
-  bool weekly = false; // calendar shows one week instead of the month
+  bool weekly = true; // calendar shows one week (default) or the whole month
 
   @override
   void initState() {
@@ -96,7 +96,7 @@ class _PlanScreenState extends State<PlanScreen> {
             onSubtitleTap: pickDate,
             actions: [
               HeaderButton(
-                icon: weekly ? Icons.calendar_view_month : Icons.calendar_view_week,
+                icon: weekly ? Icons.calendar_month_outlined : Icons.calendar_month,
                 tooltip: weekly ? 'Show the month' : 'Show one week',
                 onPressed: () => setState(() => weekly = !weekly),
               ),
@@ -370,6 +370,7 @@ class PlanJobOverlay extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([tabIndex, AppFocus.graphId, store, agent]),
       builder: (context, _) {
+        if (AppFocus.graphId.value == null) _JobPanelState._editedFor = null;
         final g = tabIndex.value == 1 ? store.graphOf(AppFocus.graphId.value) : null;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
@@ -394,6 +395,21 @@ class _JobPanel extends StatefulWidget {
 
 class _JobPanelState extends State<_JobPanel> {
   bool open = false;
+
+  /// The job whose Edit sheet already opened, so it shows once per selection
+  /// (not again when you come back to Plan).
+  static String? _editedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_editedFor != widget.g.id) {
+      _editedFor = widget.g.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && tabIndex.value == 1) showJobEditSheet(context, widget.g);
+      });
+    }
+  }
 
   TaskGraph get g => widget.g;
 

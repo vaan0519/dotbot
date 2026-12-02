@@ -58,10 +58,6 @@ class _CommandBarState extends State<CommandBar> {
           if (g != null) ('Rethink', 'Rethink this job', true),
           ('Run today\'s jobs', 'Run all of today\'s jobs', true),
         ],
-      _ when AppFocus.executeView.value == 1 => [
-          ('New skill', 'Write a skill that ', false),
-          ('Improve a skill', 'Change the skill ', false),
-        ],
       _ => [
           if (g != null && agent.stuckNode(g) != null) ('Retry', 'Retry the stuck step', true),
           if (g != null && agent.stuckNode(g) != null) ('Skip it', 'Skip the stuck step', true),
@@ -80,7 +76,7 @@ class _CommandBarState extends State<CommandBar> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, AppFocus.executeView, store, agent]),
+      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, store, agent]),
       builder: (context, _) {
         final tab = tabIndex.value;
         final r = assistant.last;

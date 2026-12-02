@@ -25,9 +25,16 @@ class _DoScreenState extends State<DoScreen> {
   String? get graphId => AppFocus.graphId.value;
   String? get nodeId => AppFocus.nodeId.value;
 
+  void _skillsAsked() {
+    if (AppFocus.executeView.value != 1) return;
+    AppFocus.executeView.value = 0;
+    if (mounted) openSkills(context);
+  }
+
   @override
   void initState() {
     super.initState();
+    AppFocus.executeView.addListener(_skillsAsked);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (agent.runs.isNotEmpty && mounted) setState(() {});
     });
@@ -35,6 +42,7 @@ class _DoScreenState extends State<DoScreen> {
 
   @override
   void dispose() {
+    AppFocus.executeView.removeListener(_skillsAsked);
     _tick?.cancel();
     super.dispose();
   }
@@ -49,7 +57,7 @@ class _DoScreenState extends State<DoScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-        listenable: Listenable.merge([AppFocus.graphId, AppFocus.nodeId, AppFocus.executeView]),
+        listenable: Listenable.merge([AppFocus.graphId, AppFocus.nodeId]),
         builder: (context, _) => AppBuilder(builder: (context) {
       final running = agent.runningGraphs.toList();
       // Show what the user picked; otherwise a running job; otherwise the current one.
@@ -60,11 +68,9 @@ class _DoScreenState extends State<DoScreen> {
       }
       if (g == null) {
         return Column(children: [
-          TabHeader(title: 'Execute', subtitle: AppFocus.executeView.value == 1 ? 'Skills · ${store.skills.length}' : 'Nothing to run yet'),
-          const _ViewSwitch(),
-          if (AppFocus.executeView.value == 1)
-            const Expanded(child: SkillsScreen())
-          else
+          TabHeader(title: 'Execute', subtitle: 'Nothing to run yet', actions: [
+            HeaderButton(icon: Icons.handyman_outlined, tooltip: 'Skills', onPressed: () => openSkills(context)),
+          ]),
           Expanded(
             child: Center(
               child: Padding(
@@ -101,14 +107,13 @@ class _DoScreenState extends State<DoScreen> {
         statusColor = C.muted;
       }
 
-      final skillsView = AppFocus.executeView.value == 1;
       return Column(children: [
         TabHeader(
           title: 'Execute',
-          subtitle: skillsView ? 'Skills · ${store.skills.length}' : graph.title,
+          subtitle: graph.title,
           onSubtitleTap: () => _pick(context),
           actions: [
-            HeaderButton(icon: Icons.notes, tooltip: 'All jobs', onPressed: () => _pick(context)),
+            HeaderButton(icon: Icons.handyman_outlined, tooltip: 'Skills', onPressed: () => openSkills(context)),
             if (run != null)
               HeaderButton(
                 icon: run.paused ? Icons.play_arrow : Icons.pause,
@@ -124,10 +129,6 @@ class _DoScreenState extends State<DoScreen> {
               ),
           ],
         ),
-        const _ViewSwitch(),
-        if (skillsView)
-          const Expanded(child: SkillsScreen())
-        else
         Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
         Row(children: [
@@ -299,7 +300,7 @@ class _Toolbox extends StatelessWidget {
         TextButton.icon(
           icon: const Icon(Icons.handyman_outlined, size: 18),
           label: Text('All ${store.skills.length}'),
-          onPressed: () => AppFocus.executeView.value = 1,
+          onPressed: () => openSkills(context),
         ),
       ]),
       if (used.isNotEmpty) ...[
@@ -317,46 +318,6 @@ class _Toolbox extends StatelessWidget {
       Text('Need a new tool? Ask below, e.g. "write a skill that summarises my inbox".',
           style: TextStyle(fontSize: 12, color: C.muted)),
     ]);
-  }
-}
-
-/// Job | Skills, under the Execute header.
-class _ViewSwitch extends StatelessWidget {
-  const _ViewSwitch();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<int>(
-        valueListenable: AppFocus.executeView,
-        builder: (context, v, _) => _build(v),
-      );
-
-  Widget _build(int v) {
-    Widget tab(int i, String label) => Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => AppFocus.executeView.value = i,
-            child: Container(
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: v == i ? C.surface : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
-                border: v == i ? Border.all(color: C.border) : null,
-              ),
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: v == i ? FontWeight.w600 : FontWeight.w500, color: v == i ? C.text : C.muted)),
-            ),
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(12)),
-        child: Row(children: [tab(0, 'Job'), tab(1, 'Skills')]),
-      ),
-    );
   }
 }
 

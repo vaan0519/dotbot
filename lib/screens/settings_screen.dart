@@ -67,7 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 22),
           Card2(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SectionLabel('Now answering'),
+              const SectionLabel('AI mode'),
               const SizedBox(height: 4),
               Text(ai.activeLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),

@@ -173,8 +173,9 @@ String fmtDate(DateTime d) {
   return '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
 }
 
-/// The one header used by every tab: big title, one muted line of context,
-/// then up to three same-size buttons on the right (settings last).
+/// The one header used by every tab: one bold line of context (the thought,
+/// the day, the job), then small same-size buttons on the right (settings last).
+/// [title] names the tab for screen readers.
 class TabHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -184,13 +185,14 @@ class TabHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 60,
+    return Semantics(
+      header: true,
+      label: title,
+      child: SizedBox(
+      height: 56,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+        padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
         child: Row(children: [
-          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.muted)),
-          const SizedBox(width: 8),
           Expanded(
             child: subtitle == null
                 ? const SizedBox.shrink()
@@ -204,15 +206,15 @@ class TabHeader extends StatelessWidget {
                           child: Text(subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.text, letterSpacing: -0.2)),
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.text, letterSpacing: -0.3)),
                         ),
-                        if (onSubtitleTap != null) Icon(Icons.expand_more, size: 20, color: C.muted),
+                        if (onSubtitleTap != null) Icon(Icons.expand_more, size: 18, color: C.muted),
                       ]),
                     ),
                   ),
           ),
-          for (final a in actions) ...[const SizedBox(width: 6), a],
-          const SizedBox(width: 6),
+          for (final a in actions) ...[const SizedBox(width: 4), a],
+          const SizedBox(width: 4),
           HeaderButton(
             icon: Icons.tune,
             tooltip: 'Settings',
@@ -220,11 +222,12 @@ class TabHeader extends StatelessWidget {
           ),
         ]),
       ),
+    ),
     );
   }
 }
 
-/// A 40×40 header button; identical on every tab.
+/// A 34×34 header button; identical on every tab.
 class HeaderButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -238,14 +241,14 @@ class HeaderButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: C.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: C.border)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: C.border)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           onTap: onPressed,
           child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(icon, size: 20, color: color ?? C.text, semanticLabel: tooltip),
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 18, color: color ?? C.text, semanticLabel: tooltip),
           ),
         ),
       ),

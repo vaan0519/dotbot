@@ -13,7 +13,7 @@ class AppFocus {
   static final graphId = ValueNotifier<String?>(null); // job selected in Plan / shown in Do
   static final nodeId = ValueNotifier<String?>(null); // task selected in Do
   static final day = ValueNotifier<DateTime>(_today()); // day picked in the Plan calendar
-  static final executeView = ValueNotifier<int>(0); // Execute shows 0 the job, 1 the skills
+  static final executeView = ValueNotifier<int>(0); // set to 1 to open the skills page (Execute opens it)
 
   static DateTime _today() {
     final n = DateTime.now();
@@ -295,6 +295,8 @@ Use "actions":[] when nothing should change.''';
         AppFocus.graphId.value = g.id;
         if (when != null) AppFocus.day.value = DateTime(when.year, when.month, when.day);
         store.changed();
+        // Show it in Plan with its Edit sheet open (a "run" action after this moves on to Execute).
+        tabIndex.value = 1;
         return ('Made "${g.title}" (${g.nodes.length} tasks)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
       case 'edit_job':
         final g = job()!;

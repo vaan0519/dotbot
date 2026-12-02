@@ -17,7 +17,7 @@ final agent = Agent(ai, store);
 final planner = Planner(ai, store);
 final assistant = Assistant();
 
-/// Which bottom tab is showing (0 Think, 1 Plan, 2 Do). The app opens on Plan.
+/// Which bottom tab is showing (0 Think, 1 Plan, 2 Execute). The app reopens on the last one (Plan at first).
 final tabIndex = ValueNotifier<int>(1);
 
 /// Runs scheduled jobs while the app is open (checked every 30 s and on resume).
@@ -59,6 +59,8 @@ Future<void> loadTheme() async {
     final p = await SharedPreferences.getInstance();
     C.dark = p.getBool('dark_mode') ?? false;
     darkMode.value = C.dark;
+    tabIndex.value = (p.getInt('tab') ?? 1).clamp(0, 2);
+    tabIndex.addListener(() => p.setInt('tab', tabIndex.value));
   } catch (_) {}
 }
 
@@ -173,6 +175,22 @@ ThemeData buildTheme() {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
+    // Switches: clear contrast in both modes (accent track when on, outlined grey when off).
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.disabled)
+          ? C.border
+          : st.contains(WidgetState.selected)
+              ? C.onAccent
+              : C.muted),
+      trackColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.disabled)
+          ? C.surface2
+          : st.contains(WidgetState.selected)
+              ? C.accent
+              : C.surface2),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected) && !st.contains(WidgetState.disabled) ? C.accent : C.borderStrong),
+    ),
+    sliderTheme: SliderThemeData(activeTrackColor: C.accent, inactiveTrackColor: C.borderStrong, thumbColor: C.accent),
     dividerColor: C.border,
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: C.surface),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),

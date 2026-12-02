@@ -175,3 +175,10 @@ class _SkillTile extends StatelessWidget {
     );
   }
 }
+
+/// Opens the skills list as its own page.
+void openSkills(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => Scaffold(
+          appBar: AppBar(title: Text('Skills · ${store.skills.length}')),
+          body: const SafeArea(child: SkillsScreen()),
+        )));
