@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../models.dart';
 import '../screens/task_screen.dart';
-import 'common.dart';
 import 'graph_view.dart';
 
 /// Opens the "Edit job" sheet: see the steps, tell the AI what to change, undo.
@@ -93,28 +92,15 @@ class _JobEditSheetState extends State<JobEditSheet> {
                       style: TextStyle(fontSize: 12, color: C.amberText)),
                 ),
               const SizedBox(height: 12),
-              // ---- the steps (tap to edit one by hand) ----
-              for (final n in g.ordered())
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
-                  child: Padding(
-                    padding: EdgeInsets.only(left: 16.0 * g.depthOf(n), top: 5, bottom: 5),
-                    child: Row(children: [
-                      Text(nodeEmoji(n), style: const TextStyle(fontSize: 15)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(n.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: C.text, fontWeight: n.kind == TaskKind.root ? FontWeight.w600 : FontWeight.w400)),
-                      ),
-                      if (n.needsApproval) Text('✋', style: const TextStyle(fontSize: 13)),
-                      Icon(Icons.chevron_right, size: 18, color: C.muted),
-                    ]),
-                  ),
-                ),
+              // ---- the steps: same graph as Execute; tap a step to edit it by hand ----
+              GraphView(
+                graph: g,
+                live: true,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+                onTap: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
+              ),
+              const SizedBox(height: 4),
+              Text('Tap a step to edit it yourself, or tell the AI below.', style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 14),
               // ---- tell the AI ----
               SizedBox(

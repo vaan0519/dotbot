@@ -140,7 +140,8 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
       final shift = (childW - content.width) / 2;
       final shiftY = (childH - content.height) / 2;
       final maxH = viewH;
-      final key = '${g.id}:${g.nodes.length}:${w.round()}:${maxH.round()}';
+      final shape = Object.hashAll([for (final n in g.nodes.values) Object.hash(n.id, n.childIds.length)]);
+      final key = '${g.id}:$shape:${w.round()}:${maxH.round()}';
       if (key != _fittedFor) {
         _fittedFor = key;
         _home = Matrix4.diagonal3Values(scale, scale, 1);
