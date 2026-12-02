@@ -85,10 +85,12 @@ class Assistant extends ChangeNotifier {
             '${stuck == null ? '' : ', STUCK on ${stuck.id} "${stuck.title}" (failed; waiting for retry/skip/stop)'}'
             '${ask == null ? '' : ', waiting for approval of ${ask.id} "${ask.title}"'}');
       }
+      if (g.nodes.length > 15) b.writeln('  (${g.nodes.length - 15} more steps: use look to see all)');
       for (final n in g.ordered().skip(1).take(14)) {
         final skill = n.skillIds.map((id) => store.skillOf(id)?.name).whereType<String>().join(', ');
         b.writeln('${'  ' * g.depthOf(n)}- ${n.id} "${n.title}"${skill.isEmpty ? '' : ' [$skill]'}'
-            '${n.status == TaskStatus.idle ? '' : ' (${C.statusLabel(n.status).toLowerCase()})'}');
+            '${n.status == TaskStatus.idle ? '' : ' (${C.statusLabel(n.status).toLowerCase()})'}'
+            '${n.output.isEmpty ? '' : ' (has output)'}');
       }
     }
     b.writeln('\nTHOUGHTS:');
@@ -116,6 +118,9 @@ Actions you can use (only these):
 {"do":"edit_task","job":"<job id>","task":"<task id>","title":"...","instructions":"...","skill":"skill name","needsApproval":false}  change one step directly (give only what changes)
 {"do":"revert","job":"<job id>"}                       undo the last change to the job's steps
 {"do":"edit_skill","skill":"<skill name>","change":"<what to change>"}
+{"do":"look","job":"<job id>","task":"<task id, optional>"}   read details you don't have: all steps, instructions, outputs, recent logs.
+   Use look (alone, with no other actions) when the user asks what a step found/did or something not in the state; you'll then get the details and answer.
+{"do":"look","skill":"<skill name>"}                  read a skill's full instructions
 {"do":"rethink","job":"<job id>"}                     open a thought to talk the job through
 {"do":"rename","job":"<job id>","title":"..."}
 {"do":"delete","job":"<job id>"}
@@ -182,12 +187,32 @@ Use "actions":[] when nothing should change.''';
     final done = <String>[];
     String? graphForCard;
     try {
-      final raw = await ai.complete(system: _system(tab), turns: [...keep, AiTurn(true, text)]);
-      final j = Planner.extractJson(raw);
-      said = (j?['reply'] ?? '').toString().trim();
-      if (j == null) said = raw.trim(); // plain answer (small models): just show it
-      for (final a in (j?['actions'] as List? ?? const [])) {
-        if (a is! Map) continue;
+      final turns = [...keep, AiTurn(true, text)];
+      final system = _system(tab);
+      var j = <String, dynamic>{};
+      said = '';
+      // Usually one call. Only when the AI asks to "look" at details (outputs,
+      // logs, all steps) do we send them and ask once more, at most twice.
+      for (var round = 0; round < 3; round++) {
+        final raw = await ai.complete(system: system, turns: turns);
+        final parsed = Planner.extractJson(raw);
+        if (parsed == null) {
+          said = raw.trim(); // plain answer (small models): just show it
+          j = {};
+          break;
+        }
+        j = parsed;
+        said = (j['reply'] ?? '').toString().trim();
+        final acts = (j['actions'] as List? ?? const []).whereType<Map>().toList();
+        final looks = acts.where((a) => a['do'] == 'look').toList();
+        if (looks.isEmpty || round == 2) break;
+        turns
+          ..add(AiTurn(false, raw))
+          ..add(AiTurn(true, 'DETAILS YOU ASKED FOR:\n${looks.map((a) => lookText(Map<String, dynamic>.from(a))).join('\n\n')}\n\n'
+              'Now answer the user (same JSON format, no more "look" for these).'));
+      }
+      for (final a in (j['actions'] as List? ?? const [])) {
+        if (a is! Map || a['do'] == 'look') continue;
         try {
           final r = await _apply(Map<String, dynamic>.from(a), thought);
           if (r.$1 != null) done.add(r.$1!);
@@ -384,6 +409,41 @@ Use "actions":[] when nothing should change.''';
         return (null, null);
     }
     return (null, null);
+  }
+
+  /// Details the summary leaves out, for the AI's "look" action. Kept short.
+  String lookText(Map<String, dynamic> a) {
+    String clip(String x, int max) => x.length <= max ? x : '${x.substring(0, max)}…';
+    final skillName = (a['skill'] ?? '').toString();
+    if (skillName.isNotEmpty) {
+      final sk = store.skillByName(skillName);
+      if (sk == null) return 'No skill called "$skillName".';
+      return 'SKILL "${sk.name}" (${sk.builtIn ? 'built-in' : 'yours'}, ${sk.testStatus}, v${sk.version})\n'
+          'Description: ${sk.description}\nInstructions: ${clip(sk.instructions, 1500)}'
+          '${sk.params.isEmpty ? '' : '\nParameters: ${sk.params}'}';
+    }
+    final id = (a['job'] ?? '').toString();
+    final g = store.graphOf(id) ??
+        store.graphs.where((x) => x.title.toLowerCase() == id.toLowerCase()).firstOrNull ??
+        store.graphOf(AppFocus.graphId.value);
+    if (g == null) return 'No job "$id".';
+    final tid = (a['task'] ?? '').toString();
+    final one = g.nodes[tid] ?? g.nodes.values.where((n) => n.title.toLowerCase() == tid.toLowerCase()).firstOrNull;
+    final b = StringBuffer('JOB ${g.id} "${g.title}"\n');
+    for (final n in one == null ? g.ordered() : [one]) {
+      final skill = n.skillIds.map((x) => store.skillOf(x)?.name).whereType<String>().join(', ');
+      b.writeln('${'  ' * g.depthOf(n)}- ${n.id} "${n.title}" (${C.statusLabel(n.status).toLowerCase()})'
+          '${skill.isEmpty ? '' : ' [$skill]'}${n.needsApproval ? ' asks first' : ''}');
+      if (n.instructions.isNotEmpty) b.writeln('    instructions: ${clip(n.instructions, one == null ? 200 : 800)}');
+      if (n.output.isNotEmpty) b.writeln('    output: ${clip(n.output, one == null ? 400 : 2500)}');
+      if (one != null && n.logs.isNotEmpty) {
+        b.writeln('    recent log:');
+        for (final l in n.logs.reversed.take(8).toList().reversed) {
+          b.writeln('      ${l.error ? '! ' : ''}${clip(l.text, 200)}');
+        }
+      }
+    }
+    return clip(b.toString(), 6000);
   }
 
   /// Rewrites a skill's description and instructions as asked.
