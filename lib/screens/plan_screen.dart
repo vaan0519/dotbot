@@ -438,6 +438,7 @@ class _JobPanelState extends State<_JobPanel> {
   }
 
   void _run() {
+    AppFocus.editShownFor = g.id;
     AppFocus.graphId.value = g.id;
     if (!agent.isRunning(g)) agent.run(g);
     tabIndex.value = 2;

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../agent/gmail.dart';
+import '../background.dart';
 import '../agent/tools.dart';
 import '../ai/ai_service.dart';
 import '../ai/gemini_ai.dart';
@@ -64,6 +65,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             selected: {dark},
             onSelectionChanged: (v) => setDark(v.first),
           ),
+          const SizedBox(height: 22),
+          const SectionLabel('Background runs'),
+          const SizedBox(height: 8),
+          const BackgroundSection(),
           const SizedBox(height: 22),
           Card2(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -774,6 +779,101 @@ class _EmailSectionState extends State<EmailSection> {
           Text(msg!, style: const TextStyle(fontSize: 12)),
         ],
       ]),
+    );
+  }
+}
+
+
+// =====================================================================
+// Background runs (Android; iOS coming soon)
+// =====================================================================
+
+class BackgroundSection extends StatefulWidget {
+  const BackgroundSection({super.key});
+
+  @override
+  State<BackgroundSection> createState() => _BackgroundSectionState();
+}
+
+class _BackgroundSectionState extends State<BackgroundSection> {
+  String? note;
+  String status = '';
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final s = await Background.status();
+    if (mounted) setState(() => status = s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Background.supported) {
+      return Card2(
+        child: Row(children: [
+          Expanded(
+            child: Text('Run scheduled jobs while the app is closed.',
+                style: TextStyle(fontSize: 13, color: C.muted, height: 1.4)),
+          ),
+          const SizedBox(width: 8),
+          Pill('Coming soon', color: C.accent),
+        ]),
+      );
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: Background.enabled,
+      builder: (context, on, _) => Card2(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Run Jobs In The Background'),
+            subtitle: Text(
+              'Android wakes DotBot at each job\'s time, even when the app is closed. While a job runs, '
+              'a notification shows it with Pause, Stop, Approve, Skip and Retry.',
+              style: TextStyle(fontSize: 12, color: C.muted, height: 1.4),
+            ),
+            value: on,
+            onChanged: busy
+                ? null
+                : (v) async {
+                    setState(() => busy = true);
+                    final n = await Background.setEnabled(v);
+                    await _refresh();
+                    if (mounted) {
+                      setState(() {
+                        busy = false;
+                        note = n;
+                      });
+                    }
+                  },
+          ),
+          if (on && status.isNotEmpty) Text(status, style: TextStyle(fontSize: 12, color: C.ok)),
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(note!, style: TextStyle(fontSize: 12, color: C.amberText)),
+          ],
+          if (on) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Works best with Gemini (the on-device model may be closed by Android to save memory). '
+              'On Xiaomi, Samsung or Huawei phones also allow DotBot to "auto-start" / set battery to "Unrestricted".',
+              style: TextStyle(fontSize: 12, color: C.muted, height: 1.4),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => Background.setEnabled(true).then((n) {
+                    _refresh();
+                    if (mounted) setState(() => note = n);
+                  }), child: const Text('Check Permissions Again')),
+            ),
+          ],
+        ]),
+      ),
     );
   }
 }

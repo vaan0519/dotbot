@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'agent/gmail.dart';
 import 'ai/local_ai.dart';
 import 'app.dart';
+import 'background.dart';
 import 'screens/do_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/think_screen.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   unawaited(ai.load());
   unawaited(gmail.load());
   scheduler.start();
+  await Background.init();
   runApp(const DotBotApp());
 }
 
