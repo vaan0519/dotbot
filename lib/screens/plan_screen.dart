@@ -4,7 +4,6 @@ import '../agent/assistant.dart';
 import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
-import 'settings_screen.dart';
 import 'task_screen.dart';
 
 /// Plan: a month calendar of jobs. Pick a day to see its jobs; tap a job for
@@ -62,36 +61,43 @@ class _PlanScreenState extends State<PlanScreen> {
         final ranOnly = store.graphs.where((g) => _ranOn(g, day) && !onDay.contains(g)).toList();
         final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList();
 
-        return Stack(children: [
+        void toToday() {
+          AppFocus.day.value = _today;
+          setState(() => month = DateTime(_today.year, _today.month));
+        }
+
+        return Column(children: [
+          TabHeader(
+            title: 'Plan',
+            subtitle: day == _today ? 'Today · ${fmtDate(day)}' : fmtDate(day),
+            onSubtitleTap: toToday,
+            actions: [
+              HeaderButton(icon: Icons.today_outlined, tooltip: 'Go to today', onPressed: toToday),
+              HeaderButton(icon: Icons.add, tooltip: 'New job on this day', onPressed: _newJob),
+            ],
+          ),
+          Expanded(
+            child: Stack(children: [
           ListView(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, selected == null ? 24 : 170),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, selected == null ? 24 : 170),
             children: [
-              // ---- header ----
               Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const SectionLabel('Plan'),
-                    const SizedBox(height: 2),
-                    Text(_monthName(month), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-                  ]),
-                ),
                 IconButton(
                     tooltip: 'Previous month',
+                    visualDensity: VisualDensity.compact,
                     onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)),
-                    icon: const Icon(Icons.chevron_left)),
+                    icon: Icon(Icons.chevron_left, color: C.muted)),
+                Expanded(
+                  child: Text(_monthName(month),
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.text)),
+                ),
                 IconButton(
                     tooltip: 'Next month',
+                    visualDensity: VisualDensity.compact,
                     onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)),
-                    icon: const Icon(Icons.chevron_right)),
-                SquareIconButton(
-                    icon: Icons.tune,
-                    tooltip: 'AI and email settings',
-                    onPressed: () =>
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()))),
-                const SizedBox(width: 8),
-                SquareIconButton(icon: Icons.add, tooltip: 'New job on this day', filled: true, onPressed: _newJob),
+                    icon: Icon(Icons.chevron_right, color: C.muted)),
               ]),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               _MonthGrid(
                 month: month,
                 selected: day,
@@ -102,17 +108,6 @@ class _PlanScreenState extends State<PlanScreen> {
                   if (d.month != month.month) setState(() => month = DateTime(d.year, d.month));
                 },
               ),
-              if (day != _today || month.month != _today.month)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {
-                      AppFocus.day.value = _today;
-                      setState(() => month = DateTime(_today.year, _today.month));
-                    },
-                    child: const Text('Back to today'),
-                  ),
-                ),
               const SizedBox(height: 8),
 
               // ---- the day ----
@@ -125,7 +120,7 @@ class _PlanScreenState extends State<PlanScreen> {
                     store.graphs.isEmpty
                         ? 'No jobs yet. Tell the chat below what you want done, e.g. "every Monday 8:00 find new job posts".'
                         : 'Nothing planned. Tap ＋ or ask the chat to add a job for this day.',
-                    style: const TextStyle(color: C.muted, height: 1.4),
+                    style: TextStyle(color: C.muted, height: 1.4),
                   ),
                 ),
               for (final g in onDay) _JobTile(g, time: fmtTime(g.schedule!.next), selected: g.id == selected?.id),
@@ -141,6 +136,8 @@ class _PlanScreenState extends State<PlanScreen> {
           ),
           if (selected != null)
             Positioned(left: 0, right: 0, bottom: 0, child: _JobPanel(selected, key: ValueKey(selected.id))),
+            ]),
+          ),
         ]);
       },
     );
@@ -172,7 +169,7 @@ class _MonthGrid extends StatelessWidget {
     return Column(children: [
       Row(children: [
         for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-          Expanded(child: Center(child: Text(d, style: const TextStyle(fontSize: 11, color: C.muted)))),
+          Expanded(child: Center(child: Text(d, style: TextStyle(fontSize: 11, color: C.muted)))),
       ]),
       const SizedBox(height: 4),
       for (var r = 0; r < rows; r++)
@@ -193,7 +190,7 @@ class _MonthGrid extends StatelessWidget {
         color: isSel ? C.accentDeep : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: isToday && !isSel ? const BorderSide(color: C.accent) : BorderSide.none,
+          side: isToday && !isSel ? BorderSide(color: C.accent) : BorderSide.none,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -263,7 +260,7 @@ class _JobTile extends StatelessWidget {
           width: 48,
           child: Padding(
             padding: const EdgeInsets.only(top: 14),
-            child: Text(time, style: const TextStyle(fontSize: 12, color: C.muted)),
+            child: Text(time, style: TextStyle(fontSize: 12, color: C.muted)),
           ),
         ),
         Expanded(
@@ -297,13 +294,13 @@ class _JobTile extends StatelessWidget {
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: C.muted),
+                        style: TextStyle(fontSize: 12, color: C.muted),
                       ),
                     ]),
                   ),
                   const SizedBox(width: 8),
                   if (running)
-                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.amber))
+                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: C.amber))
                   else
                     Text(status.$1, style: TextStyle(fontSize: 11, color: status.$2)),
                 ]),
@@ -364,9 +361,9 @@ class _JobPanelState extends State<_JobPanel> {
       color: C.surface,
       elevation: 12,
       shadowColor: Colors.black,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: Color(0xFF3A4466)),
+        side: BorderSide(color: C.borderStrong),
       ),
       child: AnimatedSize(
         duration: const Duration(milliseconds: 220),
@@ -399,7 +396,7 @@ class _JobPanelState extends State<_JobPanel> {
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  icon: const Icon(Icons.close, size: 20, color: C.muted),
+                  icon: Icon(Icons.close, size: 20, color: C.muted),
                   onPressed: () => AppFocus.graphId.value = null,
                 ),
               ]),
@@ -446,7 +443,7 @@ class _JobPanelState extends State<_JobPanel> {
                   ListTile(
                     contentPadding: const EdgeInsets.only(right: 8),
                     title: const Text('Next run'),
-                    trailing: Text('${fmtDateTime(s.next)} ›', style: const TextStyle(color: C.muted)),
+                    trailing: Text('${fmtDateTime(s.next)} ›', style: TextStyle(color: C.muted)),
                     onTap: _editTime,
                   ),
                   ListTile(
@@ -468,7 +465,7 @@ class _JobPanelState extends State<_JobPanel> {
                     ),
                   ),
                 ],
-                const Text('Scheduled runs start while DotBot is open or the next time you open it.',
+                Text('Scheduled runs start while DotBot is open or the next time you open it.',
                     style: TextStyle(fontSize: 12, color: C.muted)),
                 const SizedBox(height: 14),
                 if (g.lastRunAt != null) ...[
@@ -476,7 +473,7 @@ class _JobPanelState extends State<_JobPanel> {
                   const SizedBox(height: 4),
                   Text(
                     '${fmtDateTime(g.lastRunAt!)} · ${g.lastRunResult.isEmpty ? 'unfinished' : g.lastRunResult}',
-                    style: const TextStyle(color: C.muted),
+                    style: TextStyle(color: C.muted),
                   ),
                   if (g.root.output.isNotEmpty)
                     Padding(
@@ -501,10 +498,10 @@ class _JobPanelState extends State<_JobPanel> {
                             Text(n.title, style: TextStyle(fontWeight: n.kind == TaskKind.root ? FontWeight.w600 : FontWeight.w400)),
                             if (n.skillIds.isNotEmpty)
                               Text(n.skillIds.map((id) => store.skillOf(id)?.name ?? '?').join(' · '),
-                                  style: const TextStyle(fontSize: 11, color: C.muted)),
+                                  style: TextStyle(fontSize: 11, color: C.muted)),
                           ]),
                         ),
-                        if (n.needsApproval) const Icon(Icons.pan_tool_alt_outlined, size: 16, color: C.amberText),
+                        if (n.needsApproval) Icon(Icons.pan_tool_alt_outlined, size: 16, color: C.amberText),
                         if (n.status != TaskStatus.idle) ...[const SizedBox(width: 6), StatusPill(n.status)],
                       ]),
                     ),
@@ -531,8 +528,8 @@ class _JobPanelState extends State<_JobPanel> {
                     },
                   ),
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.delete_outline, size: 18, color: C.bad),
-                    label: const Text('Delete', style: TextStyle(color: C.bad)),
+                    icon: Icon(Icons.delete_outline, size: 18, color: C.bad),
+                    label: Text('Delete', style: TextStyle(color: C.bad)),
                     onPressed: () async {
                       final ok = await confirm(context, 'Delete "${g.title}"?', 'This removes the job and all its steps.');
                       if (ok) {

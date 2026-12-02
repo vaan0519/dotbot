@@ -45,10 +45,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AppBuilder(builder: (context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: darkMode,
+      builder: (context, dark, _) => AppBuilder(builder: (context) {
       return Scaffold(
-        appBar: AppBar(title: const Text('AI settings')),
+        key: ValueKey(dark),
+        backgroundColor: C.bg,
+        appBar: AppBar(title: const Text('Settings'), backgroundColor: C.bg, foregroundColor: C.text),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+          const SectionLabel('Appearance'),
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+              ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+            ],
+            selected: {dark},
+            onSelectionChanged: (v) => setDark(v.first),
+          ),
+          const SizedBox(height: 22),
           Card2(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SectionLabel('Now answering'),
@@ -69,7 +85,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text('Auto uses Gemini when you have added a key, otherwise the on-device model.',
+              Text('Auto uses Gemini when you have added a key, otherwise the on-device model.',
                   style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 10),
               OutlinedButton(
@@ -103,7 +119,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           Card2(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Everything stays on this phone. Load the demo tasks, skills and past runs to try every feature.',
+              Text('Everything stays on this phone. Load the demo tasks, skills and past runs to try every feature.',
                   style: TextStyle(fontSize: 13, color: C.muted)),
               const SizedBox(height: 10),
               OutlinedButton(
@@ -123,13 +139,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   store.clearAll();
                   if (context.mounted) toast(context, 'All data cleared.');
                 },
-                child: const Text('Clear all data', style: TextStyle(color: C.bad)),
+                child: Text('Clear all data', style: TextStyle(color: C.bad)),
               ),
             ]),
           ),
         ]),
       );
-    });
+    }));
   }
 }
 
@@ -172,12 +188,12 @@ class ModelSection extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (d.known)
             Text('This phone: ${d.ramGb.toStringAsFixed(0)} GB memory · ${d.freeGb.toStringAsFixed(1)} GB free',
-                style: const TextStyle(fontSize: 12, color: C.muted)),
+                style: TextStyle(fontSize: 12, color: C.muted)),
           const SizedBox(height: 10),
           ..._body(context),
           if (ai.localError != null) ...[
             const SizedBox(height: 8),
-            Text(ai.localError!, style: const TextStyle(color: C.bad, fontSize: 12)),
+            Text(ai.localError!, style: TextStyle(color: C.bad, fontSize: 12)),
           ],
         ]),
       );
@@ -189,7 +205,7 @@ class ModelSection extends StatelessWidget {
       case LocalState.ready:
         return [
           Row(children: [
-            const Icon(Icons.check_circle, color: C.ok, size: 20),
+            Icon(Icons.check_circle, color: C.ok, size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Text('${ai.readyName ?? 'Model'} is ready on this phone',
@@ -197,7 +213,7 @@ class ModelSection extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 4),
-          const Text('Runs offline. Nothing you type leaves the phone.', style: TextStyle(fontSize: 12, color: C.muted)),
+          Text('Runs offline. Nothing you type leaves the phone.', style: TextStyle(fontSize: 12, color: C.muted)),
           const SizedBox(height: 10),
           OutlinedButton(
             onPressed: () async {
@@ -217,9 +233,9 @@ class ModelSection extends StatelessWidget {
           LinearProgressIndicator(value: ai.downloadPercent <= 0 ? null : ai.downloadPercent / 100, color: C.accent),
           const SizedBox(height: 6),
           Text('${ai.downloadPercent}% · ${_gb(done)} of ${_gb(m.sizeBytes.toDouble())} GB',
-              style: const TextStyle(fontSize: 12, color: C.muted)),
+              style: TextStyle(fontSize: 12, color: C.muted)),
           const SizedBox(height: 4),
-          const Text('You can leave the app; Android keeps downloading in the background.',
+          Text('You can leave the app; Android keeps downloading in the background.',
               style: TextStyle(fontSize: 12, color: C.muted)),
           TextButton(onPressed: ai.cancelDownload, child: const Text('Cancel download')),
         ];
@@ -265,16 +281,16 @@ class _ModelRow extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text('${m.name} · ${m.sizeLabel}', style: const TextStyle(fontWeight: FontWeight.w600))),
-          if (recommended) const Pill('Recommended', color: C.accent, border: C.accent),
+          if (recommended) Pill('Recommended', color: C.accent, border: C.accent),
         ]),
         const SizedBox(height: 4),
-        Text(m.blurb, style: const TextStyle(fontSize: 12, color: C.muted)),
+        Text(m.blurb, style: TextStyle(fontSize: 12, color: C.muted)),
         const SizedBox(height: 8),
         if (!fits)
           Text('Needs about ${m.minRamGb} GB memory and ${m.sizeLabel} free space.',
-              style: const TextStyle(fontSize: 12, color: C.muted))
+              style: TextStyle(fontSize: 12, color: C.muted))
         else if (m.url == null)
-          const Text('Not downloadable yet (Gemma licence). Use "Import a file" below.',
+          Text('Not downloadable yet (Gemma licence). Use "Import a file" below.',
               style: TextStyle(fontSize: 12, color: C.muted))
         else
           FilledButton.tonal(
@@ -384,7 +400,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
       final sel = ai.selectedGeminiModel;
       return Card2(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text(
+          Text(
             'DotBot can use your free Gemini API key for smarter plans and skills, with no subscription. '
             'Calls go straight from this phone to Google.',
             style: TextStyle(fontSize: 13, color: C.muted, height: 1.4),
@@ -397,11 +413,11 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('Step 1: Get your free key', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
               const SizedBox(height: 4),
-              const Text('Create a key in 1 click with your Google account, then tap Copy.',
+              Text('Create a key in 1 click with your Google account, then tap Copy.',
                   style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(side: const BorderSide(color: C.accent), foregroundColor: C.accent),
+                style: OutlinedButton.styleFrom(side: BorderSide(color: C.accent), foregroundColor: C.accent),
                 icon: const Icon(Icons.open_in_new, size: 16),
                 label: const Text('Open Google AI Studio', style: TextStyle(fontWeight: FontWeight.w600)),
                 onPressed: _openAiStudio,
@@ -432,7 +448,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
                   suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       tooltip: 'Clear',
-                      icon: const Icon(Icons.close, size: 18, color: C.muted),
+                      icon: Icon(Icons.close, size: 18, color: C.muted),
                       onPressed: () => setState(() {
                         _key.clear();
                         autoDetected = false;
@@ -441,7 +457,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
                     ),
                     IconButton(
                       tooltip: 'Paste',
-                      icon: const Icon(Icons.content_paste, size: 18, color: C.accent),
+                      icon: Icon(Icons.content_paste, size: 18, color: C.accent),
                       onPressed: _paste,
                     ),
                   ]),
@@ -463,7 +479,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
           ]),
           if (autoDetected) ...[
             const SizedBox(height: 6),
-            const Row(children: [
+            Row(children: [
               Icon(Icons.check_circle_outline, color: C.ok, size: 14),
               SizedBox(width: 4),
               Text('Key auto-detected from clipboard!', style: TextStyle(color: C.ok, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -471,7 +487,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
           ],
           if (ai.geminiKeys.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Saved keys (DotBot moves to the next one when a key hits its limit)',
+            Text('Saved keys (DotBot moves to the next one when a key hits its limit)',
                 style: TextStyle(fontSize: 12, color: C.muted)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -500,7 +516,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
               title: const Text('Thinking mode'),
               subtitle: Text(
                   sel?.supportsThinking == false ? 'Not supported by this model' : 'Better plans and reasoning, slower answers',
-                  style: const TextStyle(fontSize: 12, color: C.muted)),
+                  style: TextStyle(fontSize: 12, color: C.muted)),
               value: ai.thinking && sel?.supportsThinking != false,
               onChanged: sel?.supportsThinking == false ? null : ai.setThinking,
             ),
@@ -570,7 +586,7 @@ class _GmailSectionState extends State<GmailSection> {
             gmail.connected
                 ? 'Gmail connected as ${gmail.email} (read-only). No password is stored.'
                 : 'Easiest for Gmail: sign in with Google and allow read-only access. No password needed.',
-            style: const TextStyle(fontSize: 13, color: C.muted, height: 1.4),
+            style: TextStyle(fontSize: 13, color: C.muted, height: 1.4),
           ),
           const SizedBox(height: 10),
           if (!gmail.connected)
@@ -587,14 +603,14 @@ class _GmailSectionState extends State<GmailSection> {
                 await gmail.signOut();
                 setState(() => msg = 'Signed out of Gmail.');
               },
-              child: const Text('Disconnect Gmail', style: TextStyle(color: C.bad)),
+              child: Text('Disconnect Gmail', style: TextStyle(color: C.bad)),
             ),
           TextButton(
             onPressed: () => setState(() => showSetup = !showSetup),
             child: Text(showSetup ? 'Hide setup' : 'One-time setup (Google Cloud)'),
           ),
           if (showSetup) ...[
-            const Text(
+            Text(
               'Google only lets apps read Gmail after they are registered in a Google Cloud project:\n'
               '1. console.cloud.google.com → new project → enable "Gmail API".\n'
               '2. OAuth consent screen: External, add yourself as a test user, add scope gmail.readonly.\n'
@@ -697,7 +713,7 @@ class _EmailSectionState extends State<EmailSection> {
           saved
               ? 'Connected as ${_user.text}. Enter a new password to change it.'
               : 'Or use IMAP (any provider). For Gmail: turn on 2-step verification, create an app password and paste it here — spaces are fine.',
-          style: const TextStyle(fontSize: 13, color: C.muted, height: 1.4),
+          style: TextStyle(fontSize: 13, color: C.muted, height: 1.4),
         ),
         const SizedBox(height: 8),
         Align(
@@ -751,7 +767,7 @@ class _EmailSectionState extends State<EmailSection> {
                 msg = 'Email account removed.';
               });
             },
-            child: const Text('Remove account', style: TextStyle(color: C.bad)),
+            child: Text('Remove account', style: TextStyle(color: C.bad)),
           ),
         if (msg != null) ...[
           const SizedBox(height: 6),

@@ -6,9 +6,11 @@ DotBot combines three things:
 
 1. **Think** — a chat to brainstorm. The Brainstorm / Make task / Run now / Write skill chips just prefix your message.
 2. **Plan** (opens first) — a month calendar of jobs. Tap a day for its jobs; tap a job for a bottom panel with ▶ Run, 💭 Think (rethink the job in a new thought) and ⌃ details: schedule on/off, next run, repeat, last run, steps.
-3. **Do** — the job as a live bubble map (goal on top, steps below) with progress, logs, outputs, pause/stop and approvals, plus the **toolbox** of skills.
+3. **Execute** — the job as a live bubble map (goal on top, steps below) with progress, logs, outputs, pause/stop and approvals, plus the **toolbox** of skills.
 
-**One chat for everything.** The chat bar sits under every tab. Each message is sent with the whole app state as text (jobs, schedules, steps, thoughts, skills) plus what's on screen and selected. The AI answers with a reply and a list of actions (create/edit/schedule/run/stop/rethink/rename/delete a job, write a skill, …) that the app applies, with Undo for deletes. So from Do you can say "add a job for tomorrow 9:00 to check the weather", or select a job and say "rethink this".
+**One chat for everything.** The chat bar sits under every tab. Each message is sent with the whole app state as text (jobs, schedules, steps, thoughts, skills) plus what's on screen and selected. The AI answers with a reply and a list of actions (create/edit/schedule/run/stop/rethink/rename/delete a job, write a skill, …) that the app applies, with Undo for deletes. So from Execute you can say "add a job for tomorrow 9:00 to check the weather", or select a job and say "rethink this".
+
+Light and dark mode (Settings › Appearance; light by default).
 
 **Skills** are what the agent can do: prompt skills (plain-language instructions by you or the AI) and built-in tools (web, maps, email, calendar, notes, …).
 

@@ -64,7 +64,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
         const Text('What your agent can do', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
         Card2(
-          borderColor: const Color(0xFF3A4466),
+          borderColor: C.borderStrong,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Write a new skill with AI', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
@@ -83,7 +83,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text('AI writes the instructions and an example input. You test it before tasks use it.',
+            Text('AI writes the instructions and an example input. You test it before tasks use it.',
                 style: TextStyle(fontSize: 12, color: C.muted)),
             const SizedBox(height: 4),
             TextButton(
@@ -121,11 +121,11 @@ class _SkillsScreenState extends State<SkillsScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Card2(
-              color: const Color(0xFF1C1810),
-              borderColor: const Color(0xFF6B4E14),
+              color: C.amberFill,
+              borderColor: C.amberBorder,
               child: Row(children: [
                 Expanded(child: Text(writing!, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                const Text('AI is writing…', style: TextStyle(fontSize: 12, color: C.amberText)),
+                Text('AI is writing…', style: TextStyle(fontSize: 12, color: C.amberText)),
               ]),
             ),
           ),
@@ -146,7 +146,7 @@ class _SkillTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: C.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.border)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.border)),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SkillScreen(skill: s))),
@@ -164,7 +164,7 @@ class _SkillTile extends StatelessWidget {
               Text(
                 '${s.builtIn ? 'Built-in · ${s.category}' : (s.aiWritten ? 'AI-written' : 'Yours')} · ${s.permissionLabel} · '
                 'used by $uses task${uses == 1 ? '' : 's'}',
-                style: const TextStyle(fontSize: 12, color: C.muted),
+                style: TextStyle(fontSize: 12, color: C.muted),
               ),
               if (s.description.isNotEmpty) ...[
                 const SizedBox(height: 4),

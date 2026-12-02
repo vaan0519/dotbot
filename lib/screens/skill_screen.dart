@@ -156,7 +156,7 @@ class _SkillScreenState extends State<SkillScreen> {
             ]),
           const SizedBox(height: 14),
           Card2(
-            borderColor: const Color(0xFF3A4466),
+            borderColor: C.borderStrong,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(isNew ? 'Describe it and let AI write it' : 'Change it with AI',
                   style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -247,14 +247,14 @@ class _SkillScreenState extends State<SkillScreen> {
           if (s.lastTestOutput.isNotEmpty) ...[
             const SizedBox(height: 10),
             Card2(
-              color: s.testStatus == 'passed' ? C.okFill : const Color(0xFF241416),
-              borderColor: s.testStatus == 'passed' ? const Color(0xFF2F5A40) : const Color(0xFF5A2A2A),
+              color: s.testStatus == 'passed' ? C.okFill : C.badFill,
+              borderColor: s.testStatus == 'passed' ? C.okBorder : C.badBorder,
               child: SelectableText(s.lastTestOutput, style: const TextStyle(fontSize: 13, height: 1.4)),
             ),
             if (!s.builtIn) ...[
               const SizedBox(height: 6),
               Row(children: [
-                const Expanded(
+                Expanded(
                     child: Text('Happy with the result?', style: TextStyle(fontSize: 12, color: C.muted))),
                 TextButton(
                   onPressed: () {

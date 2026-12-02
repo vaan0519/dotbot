@@ -57,13 +57,18 @@ class _DoScreenState extends State<DoScreen> {
         g = (cur != null && agent.isRunning(cur)) ? cur : (running.isNotEmpty ? running.first : cur);
       }
       if (g == null) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(32),
-            child: Text('Nothing to run yet. Make a task in Think or Plan.',
-                textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+        return Column(children: [
+          const TabHeader(title: 'Execute', subtitle: 'Nothing to run yet'),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text('Make a job in Think or Plan, or ask the chat below.',
+                    textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+              ),
+            ),
           ),
-        );
+        ]);
       }
       final graph = g;
       final run = agent.runOf(graph);
@@ -90,47 +95,44 @@ class _DoScreenState extends State<DoScreen> {
         statusColor = C.muted;
       }
 
-      return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                if (run != null)
-                  Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: const BoxDecoration(color: C.amber, shape: BoxShape.circle)),
-                Flexible(child: SectionLabel(statusText, color: statusColor)),
-              ]),
-              const SizedBox(height: 2),
-              InkWell(
-                onTap: store.graphs.length < 2 ? null : () => _pick(context),
-                child: Row(children: [
-                  Flexible(
-                    child: Text(graph.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-                  ),
-                  if (store.graphs.length > 1) const Icon(Icons.expand_more, color: C.muted),
-                ]),
+      return Column(children: [
+        TabHeader(
+          title: 'Execute',
+          subtitle: graph.title,
+          onSubtitleTap: () => _pick(context),
+          actions: [
+            HeaderButton(icon: Icons.swap_vert, tooltip: 'Switch job', onPressed: () => _pick(context)),
+            if (run != null)
+              HeaderButton(
+                icon: run.paused ? Icons.play_arrow : Icons.pause,
+                tooltip: run.paused ? 'Resume run' : 'Pause run',
+                onPressed: () => run.paused ? agent.resume(graph) : agent.pause(graph),
+              )
+            else
+              HeaderButton(
+                icon: Icons.play_arrow,
+                color: C.accent,
+                tooltip: graph.lastRunAt == null ? 'Run' : 'Run again',
+                onPressed: () => agent.run(graph),
               ),
-            ]),
-          ),
-          if (run != null) ...[
-            SquareIconButton(
-              icon: run.paused ? Icons.play_arrow : Icons.pause,
-              tooltip: run.paused ? 'Resume run' : 'Pause run',
-              onPressed: () => run.paused ? agent.resume(graph) : agent.pause(graph),
-            ),
-            const SizedBox(width: 8),
-            SquareIconButton(icon: Icons.stop, tooltip: 'Stop run', color: C.bad, onPressed: () => agent.stop(graph)),
-          ] else
-            FilledButton.icon(
-              onPressed: () => agent.run(graph),
-              icon: const Icon(Icons.play_arrow),
-              label: Text(graph.lastRunAt == null ? 'Run' : 'Run again'),
+          ],
+        ),
+        Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        Row(children: [
+          if (run != null)
+            Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsets.only(right: 6),
+                decoration: BoxDecoration(color: C.amber, shape: BoxShape.circle)),
+          Expanded(child: SectionLabel(statusText, color: statusColor)),
+          if (run != null)
+            TextButton.icon(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: C.bad),
+              onPressed: () => agent.stop(graph),
+              icon: const Icon(Icons.stop, size: 18),
+              label: const Text('Stop'),
             ),
         ]),
         const SizedBox(height: 12),
@@ -147,25 +149,23 @@ class _DoScreenState extends State<DoScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          Text('$done / $total tasks', style: const TextStyle(fontSize: 12, color: C.muted)),
+          Text('$done / $total tasks', style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 340,
-          child: GraphView(
-            graph: graph,
-            live: true,
-            selectedId: nodeId,
-            onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
-          ),
+        GraphView(
+          graph: graph,
+          live: true,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          selectedId: nodeId,
+          onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
         ),
         if (approvalNode != null) ...[
           const SizedBox(height: 8),
           Card2(
             color: C.amberFill,
-            borderColor: const Color(0xFF6B4E14),
+            borderColor: C.amberBorder,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SectionLabel('Needs your OK', color: C.amberText),
+              SectionLabel('Needs your OK', color: C.amberText),
               const SizedBox(height: 4),
               Text.rich(TextSpan(children: [
                 TextSpan(text: approvalNode.title, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -224,6 +224,7 @@ class _DoScreenState extends State<DoScreen> {
         ],
         const SizedBox(height: 18),
         _Toolbox(graph),
+      ])),
       ]);
     }));
   }
@@ -245,11 +246,11 @@ class _DoScreenState extends State<DoScreen> {
         for (final x in store.graphs.reversed)
           ListTile(
             leading: agent.isRunning(x)
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.amber))
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.amber))
                 : const KindMark(TaskKind.root),
             title: Text(x.title),
             subtitle: Text(agent.isRunning(x) ? 'Running' : (x.lastRunResult.isEmpty ? 'Not run yet' : x.lastRunResult),
-                style: const TextStyle(color: C.muted)),
+                style: TextStyle(color: C.muted)),
             onTap: () {
               AppFocus.graphId.value = x.id;
               AppFocus.nodeId.value = null;
@@ -293,18 +294,18 @@ class _Toolbox extends StatelessWidget {
         ),
       ]),
       if (used.isNotEmpty) ...[
-        const Text('This job uses', style: TextStyle(fontSize: 12, color: C.muted)),
+        Text('This job uses', style: TextStyle(fontSize: 12, color: C.muted)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final s in used) chip(s)]),
         const SizedBox(height: 10),
       ],
       if (mine.isNotEmpty) ...[
-        const Text('Your skills', style: TextStyle(fontSize: 12, color: C.muted)),
+        Text('Your skills', style: TextStyle(fontSize: 12, color: C.muted)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final s in mine) chip(s)]),
         const SizedBox(height: 10),
       ],
-      const Text('Need a new tool? Ask below, e.g. "write a skill that summarises my inbox".',
+      Text('Need a new tool? Ask below, e.g. "write a skill that summarises my inbox".',
           style: TextStyle(fontSize: 12, color: C.muted)),
     ]);
   }

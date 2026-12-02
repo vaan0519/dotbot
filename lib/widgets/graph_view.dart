@@ -50,14 +50,19 @@ String nodeEmoji(TaskNode n) {
 }
 
 /// The task graph as a playful bubble map: goal on top, steps below.
-/// Starts centred and fitted; pinch to zoom, drag to pan, ◎ to recentre.
+/// The area is exactly the size of the whole graph scaled to fit the screen width
+/// (and [GraphView.maxHeight]); pinch to zoom in, drag to pan, ◎ to fit again.
 class GraphView extends StatefulWidget {
   final TaskGraph graph;
   final String? selectedId;
   final ValueChanged<TaskNode>? onTap;
   final bool live;
 
-  const GraphView({super.key, required this.graph, this.selectedId, this.onTap, this.live = false});
+  /// The tallest the graph area may get; it shrinks to fit the graph exactly.
+  final double maxHeight;
+
+  const GraphView(
+      {super.key, required this.graph, this.selectedId, this.onTap, this.live = false, this.maxHeight = 420});
 
   static const nodeW = 150.0;
   static const nodeH = 62.0;
@@ -70,11 +75,11 @@ class GraphView extends StatefulWidget {
 }
 
 class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMixin {
-  final _tc = TransformationController();
+  TransformationController _tc = TransformationController();
+  Matrix4 _home = Matrix4.identity();
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   String _fittedFor = '';
-  Size _box = Size.zero;
 
   TaskGraph get g => widget.graph;
 
@@ -106,24 +111,12 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     return pos;
   }
 
-  /// Fit the whole graph in the box and centre it (or, if it's huge, centre on the goal at a readable size).
-  void _fit(Size content, Offset rootPos) {
-    if (_box.isEmpty) return;
-    final fit = math.min(_box.width / content.width, _box.height / content.height);
-    final s = fit.clamp(0.55, 1.1).toDouble();
-    final w = content.width * s, h = content.height * s;
-    final tx = w <= _box.width ? (_box.width - w) / 2 : _box.width / 2 - rootPos.dx * s;
-    final ty = h <= _box.height ? (_box.height - h) / 2 : 8.0;
-    _tc.value = Matrix4.diagonal3Values(s, s, 1)..setTranslationRaw(tx, ty, 0);
-  }
-
   @override
   Widget build(BuildContext context) {
     final pos = _layout();
     final maxX = pos.values.fold<double>(0, (a, o) => math.max(a, o.dx));
     final maxY = pos.values.fold<double>(0, (a, o) => math.max(a, o.dy));
     final content = Size(maxX + GraphView.slot / 2 + GraphView.pad, maxY + GraphView.nodeH / 2 + GraphView.pad);
-    final rootPos = pos[g.rootId] ?? Offset.zero;
 
     final anyActive = widget.live &&
         g.nodes.values.any((n) => n.status == TaskStatus.running || n.status == TaskStatus.needsApproval);
@@ -135,29 +128,44 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     final allDone = widget.live && g.nodes.values.where((n) => n.kind == TaskKind.leaf).every((n) => n.status == TaskStatus.done);
 
     return LayoutBuilder(builder: (context, box) {
-      final size = Size(box.maxWidth, box.maxHeight.isFinite ? box.maxHeight : content.height);
-      final key = '${g.id}:${g.nodes.length}:${size.width.round()}x${size.height.round()}';
+      final w = box.maxWidth;
+      final maxH = math.min(widget.maxHeight, box.maxHeight);
+      // Scale so the whole graph fits; never blow it up past 100 %.
+      final scale = math.min(1.0, math.min(w / content.width, maxH / content.height));
+      final viewH = content.height * scale;
+      // The child fills the view exactly at the fitted scale, graph centred in it.
+      final childW = math.max(content.width, w / scale);
+      final shift = (childW - content.width) / 2;
+      final key = '${g.id}:${g.nodes.length}:${w.round()}:${maxH.round()}';
       if (key != _fittedFor) {
         _fittedFor = key;
-        _box = size;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _fit(content, rootPos);
-        });
+        _home = Matrix4.diagonal3Values(scale, scale, 1);
+        final old = _tc;
+        _tc = TransformationController(_home.clone());
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
       }
-      return ClipRRect(
+      return SizedBox(
+        height: viewH,
+        child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: Stack(children: [
           Positioned.fill(child: CustomPaint(painter: _DotsPainter())),
           InteractiveViewer(
             transformationController: _tc,
             constrained: false,
-            minScale: 0.3,
-            maxScale: 2.5,
-            boundaryMargin: const EdgeInsets.all(600),
+            minScale: scale,
+            maxScale: math.max(2.5, scale * 3),
+            boundaryMargin: EdgeInsets.zero,
             child: SizedBox(
-              width: content.width,
+              width: childW,
               height: content.height,
-              child: AnimatedBuilder(
+              child: Stack(children: [
+                Positioned(
+                  left: shift,
+                  top: 0,
+                  width: content.width,
+                  height: content.height,
+                  child: AnimatedBuilder(
                 animation: _pulse,
                 builder: (context, _) => Stack(clipBehavior: Clip.none, children: [
                   Positioned.fill(
@@ -183,6 +191,8 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
                       ),
                 ]),
               ),
+                ),
+              ]),
             ),
           ),
           Positioned(
@@ -194,12 +204,13 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
               child: IconButton(
                 tooltip: 'Recentre',
                 iconSize: 20,
-                icon: const Icon(Icons.center_focus_strong_outlined, color: C.muted),
-                onPressed: () => _fit(content, rootPos),
+                icon: Icon(Icons.center_focus_strong_outlined, color: C.muted),
+                onPressed: () => _tc.value = _home.clone(),
               ),
             ),
           ),
         ]),
+      ),
       );
     });
   }
@@ -272,7 +283,7 @@ class _Bubble extends StatelessWidget {
         decoration: BoxDecoration(
           color: Color.alphaBlend(tint.withValues(alpha: isRoot ? 0.22 : 0.13), C.surface),
           borderRadius: BorderRadius.circular(isRoot ? 22 : 18),
-          border: Border.all(color: selected ? Colors.white : edge, width: selected || active || isRoot ? 2 : 1.2),
+          border: Border.all(color: selected ? C.text : edge, width: selected || active || isRoot ? 2 : 1.2),
           boxShadow: [
             if (glow > 0) BoxShadow(color: (selected && !active ? C.accent : tint).withValues(alpha: 0.45), blurRadius: glow, spreadRadius: 1),
           ],
@@ -338,8 +349,8 @@ class _Bubble extends StatelessWidget {
                   child: Container(
                     width: 20,
                     height: 20,
-                    decoration: const BoxDecoration(shape: BoxShape.circle, color: C.ok),
-                    child: const Icon(Icons.check, size: 14, color: C.bg),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: C.ok),
+                    child: Icon(Icons.check, size: 14, color: C.bg),
                   ),
                 ),
               if (node.needsApproval && s != TaskStatus.done)
@@ -357,8 +368,8 @@ class _Bubble extends StatelessWidget {
 class _DotsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF12151C));
-    final p = Paint()..color = const Color(0xFF232836);
+    canvas.drawRect(Offset.zero & size, Paint()..color = C.canvas);
+    final p = Paint()..color = C.canvasDot;
     for (double x = 10; x < size.width; x += 22) {
       for (double y = 10; y < size.height; y += 22) {
         canvas.drawCircle(Offset(x, y), 1.1, p);
@@ -397,7 +408,7 @@ class _EdgePainter extends CustomPainter {
           TaskStatus.done => C.ok.withValues(alpha: 0.7),
           TaskStatus.failed => C.bad.withValues(alpha: 0.6),
           _ when active => C.amber,
-          _ => const Color(0xFF3A4462),
+          _ => C.edge,
         };
         canvas.drawPath(
             path,

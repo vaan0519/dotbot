@@ -47,11 +47,11 @@ class _ThinkScreenState extends State<ThinkScreen> {
               child: Text('Thoughts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             ),
             if (list.isEmpty)
-              const Padding(padding: EdgeInsets.all(20), child: Text('No thoughts yet.', style: TextStyle(color: C.muted))),
+              Padding(padding: EdgeInsets.all(20), child: Text('No thoughts yet.', style: TextStyle(color: C.muted))),
             for (final t in list)
               ListTile(
                 title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${t.messages.length} messages', style: const TextStyle(color: C.muted)),
+                subtitle: Text('${t.messages.length} messages', style: TextStyle(color: C.muted)),
                 selected: t.id == store.currentThoughtId,
                 onTap: () {
                   store.selectThought(t);
@@ -80,30 +80,14 @@ class _ThinkScreenState extends State<ThinkScreen> {
         _toBottom();
       }
       return Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const SectionLabel('Think'),
-                const SizedBox(height: 2),
-                Text(t?.title ?? 'New thought',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            SquareIconButton(icon: Icons.notes, tooltip: 'All thoughts', onPressed: _showThoughts),
-            const SizedBox(width: 8),
-            SquareIconButton(icon: Icons.tune, tooltip: 'AI settings', onPressed: _openSettings),
-            const SizedBox(width: 8),
-            SquareIconButton(
-              icon: Icons.add,
-              tooltip: 'New thought',
-              filled: true,
-              onPressed: () => store.newThought(),
-            ),
-          ]),
+        TabHeader(
+          title: 'Think',
+          subtitle: t?.title ?? 'New thought',
+          onSubtitleTap: _showThoughts,
+          actions: [
+            HeaderButton(icon: Icons.notes, tooltip: 'All thoughts', onPressed: _showThoughts),
+            HeaderButton(icon: Icons.add, tooltip: 'New thought', onPressed: () => store.newThought()),
+          ],
         ),
         if (!ai.isReady)
           Padding(
@@ -112,14 +96,6 @@ class _ThinkScreenState extends State<ThinkScreen> {
               text: 'Set up an AI first: download an on-device model or add your Gemini API key.',
               action: 'Set up',
               onTap: _openSettings,
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(ai.activeLabel, style: const TextStyle(fontSize: 12, color: C.muted)),
             ),
           ),
         Expanded(
@@ -143,7 +119,7 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Padding(
         padding: EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -157,6 +133,10 @@ class _Empty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(color: C.muted, height: 1.4),
           ),
+          if (ai.isReady) ...[
+            SizedBox(height: 12),
+            Text('Using ${ai.activeLabel}', style: TextStyle(fontSize: 12, color: C.muted)),
+          ],
         ]),
       ),
     );
@@ -215,13 +195,13 @@ class _ProposalCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: C.surface,
-        border: Border.all(color: const Color(0xFF3A4466)),
+        border: Border.all(color: C.borderStrong),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(child: SectionLabel('Task graph', color: C.accent)),
-          Text('${g.nodes.length} tasks', style: const TextStyle(fontSize: 12, color: C.muted)),
+          Expanded(child: SectionLabel('Task graph', color: C.accent)),
+          Text('${g.nodes.length} tasks', style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
         const SizedBox(height: 8),
         for (final n in g.ordered().take(7))
@@ -238,7 +218,7 @@ class _ProposalCard extends StatelessWidget {
               ),
             ]),
           ),
-        if (g.nodes.length > 7) Text('+ ${g.nodes.length - 7} more', style: const TextStyle(fontSize: 12, color: C.muted)),
+        if (g.nodes.length > 7) Text('+ ${g.nodes.length - 7} more', style: TextStyle(fontSize: 12, color: C.muted)),
         if (skills.isNotEmpty) ...[
           const Divider(height: 20),
           Wrap(spacing: 6, runSpacing: 6, children: [
@@ -293,7 +273,7 @@ class _SkillCard extends StatelessWidget {
           TestBadge(s.testStatus),
         ]),
         const SizedBox(height: 4),
-        Text(s.description, style: const TextStyle(color: C.muted, fontSize: 13)),
+        Text(s.description, style: TextStyle(color: C.muted, fontSize: 13)),
         const SizedBox(height: 10),
         FilledButton.tonal(
           onPressed: () =>

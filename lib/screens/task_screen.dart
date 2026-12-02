@@ -61,7 +61,7 @@ class _TaskScreenState extends State<TaskScreen> {
             child: Text('Add a skill', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           ),
           ListTile(
-            leading: const Icon(Icons.auto_awesome, color: C.accent),
+            leading: Icon(Icons.auto_awesome, color: C.accent),
             title: const Text('Write a new skill with AI'),
             onTap: () {
               Navigator.pop(c);
@@ -71,8 +71,8 @@ class _TaskScreenState extends State<TaskScreen> {
           for (final s in store.skills)
             ListTile(
               title: Text(s.name),
-              subtitle: Text(s.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
-              trailing: n.skillIds.contains(s.id) ? const Icon(Icons.check, color: C.accent) : null,
+              subtitle: Text(s.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
+              trailing: n.skillIds.contains(s.id) ? Icon(Icons.check, color: C.accent) : null,
               onTap: () {
                 if (!n.skillIds.contains(s.id)) n.skillIds.add(s.id);
                 store.changed();
@@ -96,7 +96,7 @@ class _TaskScreenState extends State<TaskScreen> {
           titleSpacing: 0,
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(parent == null ? 'Root task' : '${g.title}${parent.id == g.rootId ? '' : ' › ${parent.title}'}',
-                style: const TextStyle(fontSize: 12, color: C.muted)),
+                style: TextStyle(fontSize: 12, color: C.muted)),
             Text(n.title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
           ]),
           actions: [
@@ -136,7 +136,7 @@ class _TaskScreenState extends State<TaskScreen> {
             top: false,
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              decoration: const BoxDecoration(color: C.bar, border: Border(top: BorderSide(color: C.border))),
+              decoration: BoxDecoration(color: C.bar, border: Border(top: BorderSide(color: C.border))),
               child: Row(children: [
                 Expanded(
                   child: OutlinedButton(
@@ -186,7 +186,7 @@ class _TaskScreenState extends State<TaskScreen> {
           TaskKind.node => 'Runs its subtasks in order, then combines their results.',
           TaskKind.leaf => 'Does the work with its skills. Add a subtask to turn it into a node.',
         },
-        style: const TextStyle(fontSize: 12, color: C.muted),
+        style: TextStyle(fontSize: 12, color: C.muted),
       ),
       const SizedBox(height: 14),
       const SectionLabel('Instructions for the agent'),
@@ -209,8 +209,8 @@ class _TaskScreenState extends State<TaskScreen> {
                 },
               ),
           ActionChip(
-            avatar: const Icon(Icons.add, size: 16, color: C.accent),
-            label: const Text('Add or write skill', style: TextStyle(color: C.accent)),
+            avatar: Icon(Icons.add, size: 16, color: C.accent),
+            label: Text('Add or write skill', style: TextStyle(color: C.accent)),
             onPressed: _pickSkill,
           ),
         ]),
@@ -222,7 +222,7 @@ class _TaskScreenState extends State<TaskScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Ask me before it runs'),
-            subtitle: const Text('Use for anything that sends, buys or deletes.', style: TextStyle(fontSize: 12, color: C.muted)),
+            subtitle: Text('Use for anything that sends, buys or deletes.', style: TextStyle(fontSize: 12, color: C.muted)),
             value: n.needsApproval,
             onChanged: (v) {
               n.needsApproval = v;
@@ -252,7 +252,7 @@ class _TaskScreenState extends State<TaskScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('AI model'),
-            trailing: Text(ai.activeLabel, style: const TextStyle(color: C.muted, fontSize: 12)),
+            trailing: Text(ai.activeLabel, style: TextStyle(color: C.muted, fontSize: 12)),
           ),
         ]),
       ),
@@ -272,7 +272,7 @@ class _TaskScreenState extends State<TaskScreen> {
         ),
       ]),
       if (kids.isEmpty)
-        const Text('None. This task does the work itself.', style: TextStyle(fontSize: 13, color: C.muted)),
+        Text('None. This task does the work itself.', style: TextStyle(fontSize: 13, color: C.muted)),
       for (final c in kids)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -287,7 +287,7 @@ class _TaskScreenState extends State<TaskScreen> {
   Widget _testTab() {
     final preview = agent.inputFor(g, n);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 20), children: [
-      const Text('Run just this task with a sample input. The rest of the graph is not touched.',
+      Text('Run just this task with a sample input. The rest of the graph is not touched.',
           style: TextStyle(fontSize: 13, color: C.muted)),
       const SizedBox(height: 12),
       const SectionLabel('Test input'),
@@ -303,8 +303,8 @@ class _TaskScreenState extends State<TaskScreen> {
       const SizedBox(height: 14),
       if (n.lastTestOutput.isNotEmpty)
         Card2(
-          color: n.testStatus == 'passed' ? C.okFill : const Color(0xFF241416),
-          borderColor: n.testStatus == 'passed' ? const Color(0xFF2F5A40) : const Color(0xFF5A2A2A),
+          color: n.testStatus == 'passed' ? C.okFill : C.badFill,
+          borderColor: n.testStatus == 'passed' ? C.okBorder : C.badBorder,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(n.testStatus == 'passed' ? 'Last test · finished' : 'Last test · failed',
                 style: TextStyle(fontWeight: FontWeight.w600, color: n.testStatus == 'passed' ? C.ok : C.bad)),
@@ -337,7 +337,7 @@ class LogList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (lines.isEmpty) return const Text('Nothing logged yet.', style: TextStyle(color: C.muted, fontSize: 13));
+    if (lines.isEmpty) return Text('Nothing logged yet.', style: TextStyle(color: C.muted, fontSize: 13));
     return Card2(
       color: C.bar,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -346,11 +346,11 @@ class LogList extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${fmtTime(l.at)}:${l.at.second.toString().padLeft(2, '0')}',
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF7E8799))),
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: C.muted)),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(l.text,
-                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.45, color: l.error ? C.bad : const Color(0xFFC3C9D4))),
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.45, color: l.error ? C.bad : C.textSoft)),
               ),
             ]),
           ),

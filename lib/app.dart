@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'agent/assistant.dart';
 import 'agent/executor.dart';
@@ -50,25 +51,56 @@ class Scheduler with WidgetsBindingObserver {
 
 final scheduler = Scheduler();
 
+/// Light (default) or dark look, remembered on the phone.
+final darkMode = ValueNotifier<bool>(false);
+
+Future<void> loadTheme() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    C.dark = p.getBool('dark_mode') ?? false;
+    darkMode.value = C.dark;
+  } catch (_) {}
+}
+
+void setDark(bool v) {
+  C.dark = v;
+  darkMode.value = v;
+  SharedPreferences.getInstance().then((p) => p.setBool('dark_mode', v));
+}
+
 class C {
-  static const bg = Color(0xFF0E1014);
-  static const bar = Color(0xFF12151B);
-  static const surface = Color(0xFF171A21);
-  static const surface2 = Color(0xFF1F232C);
-  static const border = Color(0xFF2A2F3A);
-  static const text = Color(0xFFECEEF2);
-  static const muted = Color(0xFF9AA3B2);
-  static const accent = Color(0xFF8FA8FF);
-  static const accentDeep = Color(0xFF2B3A70);
-  static const rootFill = Color(0xFF1C2446);
-  static const node = Color(0xFF6C5BB0);
-  static const nodeLight = Color(0xFFC9B6FF);
-  static const amber = Color(0xFFF5A524);
-  static const amberText = Color(0xFFF8C76B);
-  static const amberFill = Color(0xFF231B0C);
-  static const ok = Color(0xFF9BE38A);
-  static const okFill = Color(0xFF14201A);
-  static const bad = Color(0xFFFF9A9A);
+  /// Dark mode on/off. Changed through [setDark]; the whole UI rebuilds.
+  static bool dark = false;
+
+  static Color get bg => dark ? const Color(0xFF0E1014) : const Color(0xFFF6F7FB);
+  static Color get bar => dark ? const Color(0xFF12151B) : const Color(0xFFFFFFFF);
+  static Color get surface => dark ? const Color(0xFF171A21) : const Color(0xFFFFFFFF);
+  static Color get surface2 => dark ? const Color(0xFF1F232C) : const Color(0xFFEFF1F6);
+  static Color get border => dark ? const Color(0xFF2A2F3A) : const Color(0xFFE1E4EC);
+  static Color get borderStrong => dark ? const Color(0xFF3A4466) : const Color(0xFFC9CEDB);
+  static Color get text => dark ? const Color(0xFFECEEF2) : const Color(0xFF1B1F29);
+  static Color get textSoft => dark ? const Color(0xFFD5D9E1) : const Color(0xFF3B4252);
+  static Color get muted => dark ? const Color(0xFF9AA3B2) : const Color(0xFF6B7385);
+  static Color get accent => dark ? const Color(0xFF8FA8FF) : const Color(0xFF4F6BED);
+  static Color get onAccent => dark ? const Color(0xFF0E1014) : const Color(0xFFFFFFFF);
+  static Color get accentDeep => dark ? const Color(0xFF2B3A70) : const Color(0xFFDCE3FF);
+  static Color get rootFill => dark ? const Color(0xFF1C2446) : const Color(0xFFEAEEFF);
+  static Color get node => dark ? const Color(0xFF6C5BB0) : const Color(0xFF6C5BB0);
+  static Color get nodeLight => dark ? const Color(0xFFC9B6FF) : const Color(0xFF7B61D6);
+  static Color get leafMark => dark ? const Color(0xFF3A3F4B) : const Color(0xFFB8BECC);
+  static Color get amber => dark ? const Color(0xFFF5A524) : const Color(0xFFE08A00);
+  static Color get amberText => dark ? const Color(0xFFF8C76B) : const Color(0xFF9A5B00);
+  static Color get amberFill => dark ? const Color(0xFF231B0C) : const Color(0xFFFFF4DF);
+  static Color get amberBorder => dark ? const Color(0xFF6B4E14) : const Color(0xFFF2C98A);
+  static Color get ok => dark ? const Color(0xFF9BE38A) : const Color(0xFF2E8B3E);
+  static Color get okFill => dark ? const Color(0xFF14201A) : const Color(0xFFE6F5E9);
+  static Color get okBorder => dark ? const Color(0xFF2F5A40) : const Color(0xFFA9D8B3);
+  static Color get bad => dark ? const Color(0xFFFF9A9A) : const Color(0xFFD23C3C);
+  static Color get badFill => dark ? const Color(0xFF241416) : const Color(0xFFFDECEC);
+  static Color get badBorder => dark ? const Color(0xFF5A2A2A) : const Color(0xFFEFB2B2);
+  static Color get canvas => dark ? const Color(0xFF12151C) : const Color(0xFFF1F3F8);
+  static Color get canvasDot => dark ? const Color(0xFF232836) : const Color(0xFFDCE0EA);
+  static Color get edge => dark ? const Color(0xFF3A4462) : const Color(0xFFC2C8D6);
 
   static Color status(TaskStatus s) => switch (s) {
         TaskStatus.done => ok,
@@ -92,19 +124,19 @@ class C {
 }
 
 ThemeData buildTheme() {
-  final base = ThemeData(useMaterial3: true, brightness: Brightness.dark);
+  final base = ThemeData(useMaterial3: true, brightness: C.dark ? Brightness.dark : Brightness.light);
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
     colorScheme: base.colorScheme.copyWith(
       primary: C.accent,
-      onPrimary: C.bg,
+      onPrimary: C.onAccent,
       secondary: C.nodeLight,
       surface: C.surface,
       onSurface: C.text,
       outline: C.border,
       error: C.bad,
     ),
-    appBarTheme: const AppBarTheme(backgroundColor: C.bg, elevation: 0, scrolledUnderElevation: 0),
+    appBarTheme: AppBarTheme(backgroundColor: C.bg, elevation: 0, scrolledUnderElevation: 0),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: C.bar,
       indicatorColor: C.accentDeep,
@@ -113,18 +145,18 @@ ThemeData buildTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: C.surface,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.border)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: C.border)),
       enabledBorder:
-          OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.border)),
+          OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: C.border)),
       focusedBorder:
-          OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.accent)),
+          OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: C.accent)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: C.surface2,
-      side: const BorderSide(color: C.border),
+      side: BorderSide(color: C.border),
       shape: const StadiumBorder(),
-      labelStyle: const TextStyle(fontSize: 12, color: Color(0xFFD5D9E1)),
+      labelStyle: TextStyle(fontSize: 12, color: C.textSoft),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -137,12 +169,12 @@ ThemeData buildTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(44, 46),
         foregroundColor: C.text,
-        side: const BorderSide(color: C.border),
+        side: BorderSide(color: C.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     dividerColor: C.border,
-    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: C.surface),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: C.surface),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }

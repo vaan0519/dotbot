@@ -46,23 +46,23 @@ class _CommandBarState extends State<CommandBar> {
     final g = store.graphOf(AppFocus.graphId.value);
     return switch (tab) {
       0 => [
-          ('💡 Brainstorm', 'Brainstorm: ', false),
-          ('🧩 Make task', 'Make a task: ', false),
-          ('▶ Run now', 'Make a task and run it now: ', false),
-          ('🛠 Write skill', 'Write a skill that ', false),
+          ('Brainstorm', 'Brainstorm: ', false),
+          ('Make task', 'Make a task: ', false),
+          ('Run now', 'Make a task and run it now: ', false),
+          ('Write skill', 'Write a skill that ', false),
         ],
       1 => [
-          ('＋ New job', 'New job tomorrow 09:00: ', false),
-          if (g != null) ('▶ Run "${_short(g.title)}"', 'Run this job now', true),
-          if (g != null) ('💭 Rethink it', 'Rethink this job', true),
+          ('New job', 'New job tomorrow 09:00: ', false),
+          if (g != null) ('Run "${_short(g.title)}"', 'Run this job now', true),
+          if (g != null) ('Rethink', 'Rethink this job', true),
           ('Run today\'s jobs', 'Run all of today\'s jobs', true),
         ],
       _ => [
-          if (g != null && agent.isRunning(g)) ('⏸ Pause', 'Pause this job', true),
-          if (g != null && !agent.isRunning(g)) ('▶ Run again', 'Run this job again', true),
-          if (g != null) ('✂ Fewer steps', 'Change this job: fewer, simpler steps', true),
-          ('＋ Add for tomorrow', 'Add a job for tomorrow 09:00: ', false),
-          ('🛠 New skill', 'Write a skill that ', false),
+          if (g != null && agent.isRunning(g)) ('Pause', 'Pause this job', true),
+          if (g != null && !agent.isRunning(g)) ('Run again', 'Run this job again', true),
+          if (g != null) ('Fewer steps', 'Change this job: fewer, simpler steps', true),
+          ('Add for tomorrow', 'Add a job for tomorrow 09:00: ', false),
+          ('New skill', 'Write a skill that ', false),
         ],
     };
   }
@@ -81,20 +81,17 @@ class _CommandBarState extends State<CommandBar> {
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (tab != 0 && r != null) _ReplyCard(r),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final (label, text, now) in _chips(tab))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ActionChip(
-                      label: Text(label),
-                      onPressed: assistant.busy ? null : () => _prefix(text, sendNow: now),
-                    ),
-                  ),
-              ]),
+            SizedBox(
+              height: 26,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final (label, text, now) in _chips(tab))
+                    _Hint(label, onTap: assistant.busy ? null : () => _prefix(text, sendNow: now)),
+                ],
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Row(children: [
               Expanded(
                 child: TextField(
@@ -105,18 +102,20 @@ class _CommandBarState extends State<CommandBar> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
                   decoration: InputDecoration(
+                    isDense: true,
+                    hintMaxLines: 1,
                     hintText: switch (tab) {
-                      0 => 'Think out loud, or ask me to plan it…',
-                      1 => 'Add, change, schedule or run a job…',
-                      _ => 'Control the run, or add a job…',
+                      0 => 'Think out loud…',
+                      1 => 'Add, change or run a job…',
+                      _ => 'Control the run…',
                     },
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 child: IconButton.filled(
                   tooltip: 'Send',
                   onPressed: assistant.busy ? null : _send,
@@ -146,15 +145,15 @@ class _ReplyCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: C.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF3A4466)),
+        border: Border.all(color: C.borderStrong),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.ask, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
+            Text(r.ask, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.muted)),
             const SizedBox(height: 4),
             if (r.busy)
-              const Row(children: [
+              Row(children: [
                 SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                 SizedBox(width: 8),
                 Text('Thinking…', style: TextStyle(color: C.muted)),
@@ -167,7 +166,7 @@ class _ReplyCard extends StatelessWidget {
               for (final d in r.done)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('✓ $d', style: const TextStyle(fontSize: 13, color: C.ok)),
+                  child: Text('✓ $d', style: TextStyle(fontSize: 13, color: C.ok)),
                 ),
               if (assistant.canUndo)
                 TextButton(onPressed: assistant.undo, child: const Text('Undo')),
@@ -177,10 +176,29 @@ class _ReplyCard extends StatelessWidget {
         IconButton(
           tooltip: 'Close',
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.close, size: 18, color: C.muted),
+          icon: Icon(Icons.close, size: 18, color: C.muted),
           onPressed: assistant.dismiss,
         ),
       ]),
+    );
+  }
+}
+
+/// A small, quiet suggestion: plain text, no background.
+class _Hint extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const _Hint(this.label, {this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(label, style: TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w500)),
+      ),
     );
   }
 }

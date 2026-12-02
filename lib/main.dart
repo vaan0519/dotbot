@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'agent/gmail.dart';
 import 'ai/local_ai.dart';
@@ -12,6 +13,7 @@ import 'widgets/command_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadTheme();
   await store.load();
   try {
     await LocalAi.init();
@@ -29,11 +31,18 @@ class DotBotApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'DotBot',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const Shell(),
+    return ValueListenableBuilder<bool>(
+      valueListenable: darkMode,
+      builder: (context, dark, _) => MaterialApp(
+        title: 'DotBot',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        // Colours are read straight from C, so rebuild the screens when the mode flips.
+        home: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+          child: Shell(key: ValueKey(dark)),
+        ),
+      ),
     );
   }
 }
@@ -74,7 +83,7 @@ class Shell extends StatelessWidget {
                   child: const Icon(Icons.play_circle_outline),
                 ),
                 selectedIcon: const Icon(Icons.play_circle),
-                label: 'Do',
+                label: 'Execute',
               ),
             ],
           ),

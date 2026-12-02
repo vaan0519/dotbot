@@ -53,7 +53,7 @@ class Assistant extends ChangeNotifier {
     final now = DateTime.now();
     final b = StringBuffer()
       ..writeln('NOW: ${_dt(now)} (${_wd[now.weekday - 1]})')
-      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Do (live run)'][tabIndex.value]}');
+      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Execute (live run)'][tabIndex.value]}');
     final fg = store.graphOf(AppFocus.graphId.value);
     if (fg != null) {
       final fn = fg.nodes[AppFocus.nodeId.value];
@@ -91,7 +91,7 @@ class Assistant extends ChangeNotifier {
   static const _actions = '''
 Actions you can use (only these):
 {"do":"open","tab":"think|plan|do"}
-{"do":"select","job":"<job id>"}                      show a job (Plan panel / Do graph)
+{"do":"select","job":"<job id>"}                      show a job (Plan panel / Execute graph)
 {"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly"}
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
 {"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly"}
@@ -114,7 +114,7 @@ Use the SELECTED job when the user says "this", "it" or "that". Use ids from the
           '(more or fewer subtasks, other steps), use edit_job on that job.',
       1 => 'The user is in Plan (a calendar of jobs). Help them open, create, edit, rethink, schedule and run jobs. '
           'Dates like "tomorrow 9" are relative to NOW.',
-      _ => 'The user is in Do (watching jobs run). Help them run, pause, stop, approve or change jobs, '
+      _ => 'The user is in Execute (watching jobs run). Help them run, pause, stop, approve or change jobs, '
           'and add or schedule new ones without leaving the screen.',
     };
     return '''
@@ -307,7 +307,7 @@ Use "actions":[] when nothing should change.''';
       case 'write_skill':
         final s = await planner.writeSkill((a['description'] ?? '').toString());
         if (thought != null) thought.messages.lastOrNull?.skillId = s.id;
-        return ('Wrote the skill "${s.name}" (test it in Do › Skills)', null);
+        return ('Wrote the skill "${s.name}" (test it in Execute › Toolbox)', null);
       case 'new_thought':
         final t = store.newThought((a['title'] ?? 'New thought').toString());
         store.selectThought(t);
