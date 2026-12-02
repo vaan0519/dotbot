@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../ai/gemini_ai.dart';
 import '../app.dart';
 import '../models.dart';
+import '../widgets/common.dart';
 import 'planner.dart';
 
 /// What the user is looking at right now. The chat bar sends this to the AI, so
@@ -112,7 +113,7 @@ Actions you can use (only these):
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
 {"do":"schedule","job":"<job id>","when":"YYYY-MM-DD HH:MM","repeat":"once|daily|weekly|monthly|yearly"}
 {"do":"unschedule","job":"<job id>"}
-{"do":"run","job":"<job id> or all_today"}
+{"do":"run","job":"<job id> or all_today"}         all_today runs all of today's jobs as one tree
 {"do":"stop","job":"<job id>"}  {"do":"pause","job":"<job id>"}  {"do":"resume","job":"<job id>"}
 {"do":"approve","job":"<job id>","yes":true}
 {"do":"skip","job":"<job id>","task":"<task id>"}      skip a step (running, stuck or later); the job carries on
@@ -330,14 +331,7 @@ Use "actions":[] when nothing should change.''';
         return ('Took "${g.title}" off the calendar', null);
       case 'run':
         if ((a['job'] ?? '').toString() == 'all_today') {
-          final today = AppFocus._today();
-          final list = store.graphs.where((g) => g.schedule?.occursOn(today) == true && !agent.isRunning(g)).toList();
-          for (final g in list) {
-            agent.run(g);
-          }
-          if (list.isNotEmpty) AppFocus.graphId.value = list.first.id;
-          tabIndex.value = 2;
-          return ('Started ${list.length} job${list.length == 1 ? '' : 's'} for today', null);
+          return (runDay(AppFocus._today()), null);
         }
         final g = job()!;
         AppFocus.graphId.value = g.id;
@@ -482,6 +476,88 @@ Use "actions":[] when nothing should change.''';
     sk.testStatus = 'untested';
     store.changed();
   }
+
+  /// Runs all of [day]'s jobs as ONE tree: a root for the day, each job (with
+  /// all its own levels) as a branch, in time order. Results are copied back to
+  /// the original jobs when it finishes. Returns a short note.
+  String runDay(DateTime day) {
+    final d = DateTime(day.year, day.month, day.day);
+    final jobs = store.graphs.where((g) => g.schedule?.occursOn(d) == true && !agent.isRunning(g) && !_isDayRun(g)).toList()
+      ..sort((a, b) =>
+          (a.schedule!.next.hour * 60 + a.schedule!.next.minute).compareTo(b.schedule!.next.hour * 60 + b.schedule!.next.minute));
+    if (jobs.isEmpty) return 'No jobs on ${fmtDate(d)}';
+
+    final title = 'All jobs · ${fmtDate(d)}';
+    for (final old in store.graphs.where((g) => g.title == title && !agent.isRunning(g)).toList()) {
+      store.deleteGraph(old);
+    }
+    final root = TaskNode(
+        title: title,
+        instructions: 'Run each of these jobs in order and sum up how they went: ${jobs.map((g) => g.title).join('; ')}');
+    final day0 = TaskGraph(rootId: root.id, nodes: {root.id: root});
+    final maps = <TaskGraph, Map<String, String>>{}; // original job → (original node id → copy id)
+    for (final g in jobs) {
+      final map = <String, String>{};
+      void copy(TaskNode n, TaskNode parent) {
+        final c = TaskNode(
+          title: n.id == g.rootId ? '${fmtTime(g.schedule!.next)} ${n.title}' : n.title,
+          instructions: n.instructions,
+          parentId: parent.id,
+          skillIds: List.of(n.skillIds),
+          needsApproval: n.needsApproval,
+          retries: n.retries,
+        );
+        day0.nodes[c.id] = c;
+        parent.childIds.add(c.id);
+        map[n.id] = c.id;
+        for (final k in g.children(n)) {
+          copy(k, c);
+        }
+      }
+
+      copy(g.root, root);
+      maps[g] = map;
+      // Ran now, so the scheduler won't start it again later today.
+      final s = g.schedule!;
+      if (!s.next.isBefore(DateTime(d.year, d.month, d.day)) && s.next.isBefore(DateTime(d.year, d.month, d.day + 1))) {
+        s.lastRun = DateTime.now();
+        s.advance(DateTime.now().isAfter(s.next) ? DateTime.now() : s.next);
+      }
+    }
+    store.addGraph(day0);
+    AppFocus.graphId.value = day0.id;
+    AppFocus.nodeId.value = null;
+    AppFocus.editShownFor = day0.id;
+    tabIndex.value = 2;
+    agent.run(day0).then((_) {
+      // Copy each branch's results back to its own job (status, output, logs, last run).
+      for (final e in maps.entries) {
+        final g = e.key;
+        for (final m in e.value.entries) {
+          final from = day0.nodes[m.value];
+          final to = g.nodes[m.key];
+          if (from == null || to == null) continue;
+          to
+            ..status = from.status
+            ..output = from.output
+            ..startedAt = from.startedAt
+            ..finishedAt = from.finishedAt
+            ..logs.addAll(from.logs);
+        }
+        final r = day0.nodes[e.value[g.rootId]];
+        g.lastRunAt = day0.lastRunAt;
+        g.lastRunResult = switch (r?.status) {
+          TaskStatus.done => 'done',
+          TaskStatus.failed => 'failed',
+          _ => 'stopped',
+        };
+      }
+      store.changed();
+    });
+    return 'Running ${jobs.length} job${jobs.length == 1 ? '' : 's'} for ${fmtDate(d)} as one tree';
+  }
+
+  static bool _isDayRun(TaskGraph g) => g.root.title.startsWith('All jobs · ');
 
   bool _runNow = false;
   VoidCallback? _undo;

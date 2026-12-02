@@ -31,7 +31,20 @@ class _CommandBarState extends State<CommandBar> {
     assistant.send(t, tabIndex.value);
   }
 
+  static const _runDay = '__run_day__';
+  static bool _isToday(DateTime d) {
+    final n = DateTime.now();
+    return d.year == n.year && d.month == n.month && d.day == n.day;
+  }
+
   void _prefix(String p, {bool sendNow = false}) {
+    if (p == _runDay) {
+      // No AI needed: one tree for the day's jobs, straight to Execute.
+      final note = assistant.runDay(AppFocus.day.value);
+      if (tabIndex.value == 2) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));
+      return;
+    }
     if (sendNow) {
       assistant.send(p, tabIndex.value);
       return;
@@ -78,7 +91,7 @@ class _CommandBarState extends State<CommandBar> {
           if (g != null) ('Run "${_short(g.title)}"', 'Run this job now', true),
           if (g != null) ('Edit', 'Change this job: ', false),
           if (g != null) ('Rethink', 'Rethink this job', true),
-          ('Run Today\'s Jobs', 'Run all of today\'s jobs', true),
+          (_isToday(AppFocus.day.value) ? 'Run Today\'s Jobs' : 'Run This Day\'s Jobs', _runDay, true),
         ],
       _ => [
           if (g != null && agent.stuckNode(g) != null) ('Retry', 'Retry the stuck step', true),
@@ -98,7 +111,7 @@ class _CommandBarState extends State<CommandBar> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, store, agent]),
+      listenable: Listenable.merge([assistant, tabIndex, AppFocus.graphId, AppFocus.day, store, agent]),
       builder: (context, _) {
         final tab = tabIndex.value;
         final r = assistant.last;
