@@ -57,15 +57,19 @@ class Shell extends StatelessWidget {
       builder: (context, i, _) => Scaffold(
         body: SafeArea(
           bottom: false,
-          child: Column(children: [
-            Expanded(
-              child: IndexedStack(
-                index: i,
-                children: const [ThinkScreen(), PlanScreen(), DoScreen()],
+          child: Stack(children: [
+            Column(children: [
+              Expanded(
+                child: IndexedStack(
+                  index: i,
+                  children: const [ThinkScreen(), PlanScreen(), DoScreen()],
+                ),
               ),
-            ),
-            // One chat for the whole app; it acts on the tab you're on.
-            const CommandBar(),
+              // One chat for the whole app; it acts on the tab you're on.
+              const CommandBar(),
+            ]),
+            // Plan's job panel slides up over the chat bar.
+            const Positioned(left: 0, right: 0, bottom: 0, child: PlanJobOverlay()),
           ]),
         ),
         bottomNavigationBar: AppBuilder(

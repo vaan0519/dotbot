@@ -106,7 +106,7 @@ class _PlanScreenState extends State<PlanScreen> {
           Expanded(
             child: Stack(children: [
           ListView(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, selected == null ? 24 : 170),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, selected == null ? 24 : 110),
             children: [
               Row(children: [
                 IconButton(
@@ -173,8 +173,6 @@ class _PlanScreenState extends State<PlanScreen> {
               ],
             ],
           ),
-          if (selected != null)
-            Positioned(left: 0, right: 0, bottom: 0, child: _JobPanel(selected, key: ValueKey(selected.id))),
             ]),
           ),
         ]);
@@ -361,6 +359,30 @@ class _JobTile extends StatelessWidget {
 }
 
 // ---------------- the job panel (bottom) ----------------
+
+/// The selected job's panel. The shell lays it over the bottom of the screen,
+/// covering the chat bar, while Plan is showing and a job is picked.
+class PlanJobOverlay extends StatelessWidget {
+  const PlanJobOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([tabIndex, AppFocus.graphId, store, agent]),
+      builder: (context, _) {
+        final g = tabIndex.value == 1 ? store.graphOf(AppFocus.graphId.value) : null;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          transitionBuilder: (child, a) => SlideTransition(
+            position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(a),
+            child: child,
+          ),
+          child: g == null ? const SizedBox.shrink() : _JobPanel(g, key: ValueKey(g.id)),
+        );
+      },
+    );
+  }
+}
 
 class _JobPanel extends StatefulWidget {
   final TaskGraph g;
