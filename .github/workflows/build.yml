@@ -3,7 +3,14 @@ name: Build
 on:
   push:
     branches: [main]
+  # Pushes build Android only (Mac minutes count 10x against the Actions budget).
+  # For iOS: Actions → Build → Run workflow → tick "Also build iOS".
   workflow_dispatch:
+    inputs:
+      ios:
+        description: Also build iOS (uses Mac minutes, counted 10x)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -75,6 +82,7 @@ jobs:
   ios:
     name: iOS (unsigned)
     needs: android
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ios }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

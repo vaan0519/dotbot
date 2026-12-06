@@ -65,11 +65,11 @@ class GraphView extends StatefulWidget {
   const GraphView(
       {super.key, required this.graph, this.selectedId, this.onTap, this.live = false, this.maxHeight = 420});
 
-  static const nodeW = 150.0;
-  static const nodeH = 62.0;
-  static const slot = 166.0;
-  static const levelH = 112.0;
-  static const pad = 24.0;
+  static const nodeW = 172.0;
+  static const nodeH = 72.0;
+  static const slot = 180.0;
+  static const levelH = 118.0;
+  static const pad = 8.0;
 
   @override
   State<GraphView> createState() => _GraphViewState();
@@ -131,9 +131,9 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       // Fixed height (half the screen from Execute); the graph is fitted to the
-      // width, keeping a gutter on both sides so the ◎ button never covers it.
+      // width with a slim gutter on both sides.
       final viewH = math.min(widget.maxHeight, box.maxHeight);
-      const gutter = 36.0;
+      const gutter = 6.0;
       final scale = math.min(1.0, math.min((w - 2 * gutter) / content.width, viewH / content.height));
       // The child fills the view exactly at the fitted scale, graph centred in it.
       final childW = w / scale;
@@ -329,12 +329,12 @@ class _Bubble extends StatelessWidget {
                       Text(node.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: isRoot ? 13 : 12, fontWeight: FontWeight.w600, height: 1.15)),
+                          style: TextStyle(fontSize: isRoot ? 15 : 14, fontWeight: FontWeight.w600, height: 1.15, color: C.text)),
                       const SizedBox(height: 2),
                       Text(sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10.5, color: s == TaskStatus.idle ? C.muted : tint)),
+                          style: TextStyle(fontSize: 12, color: s == TaskStatus.idle ? C.muted : tint)),
                     ]),
                   ),
                 ]),
