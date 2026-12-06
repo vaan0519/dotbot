@@ -156,13 +156,29 @@ class Card2 extends StatelessWidget {
   const Card2({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.color, this.borderColor});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: padding,
-        decoration:
-            BoxDecoration(color: color ?? C.surface, border: Border.all(color: borderColor ?? C.border), borderRadius: BorderRadius.circular(16)),
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    // Inside a section that already draws a card (settings folds): no second frame.
+    if (FlatCards.on(context) && color == null && borderColor == null) {
+      return SizedBox(width: double.infinity, child: child);
+    }
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration:
+          BoxDecoration(color: color ?? C.surface, border: Border.all(color: borderColor ?? C.border), borderRadius: BorderRadius.circular(16)),
+      child: child,
+    );
+  }
+}
+
+/// Makes [Card2]s below it draw without their own frame.
+class FlatCards extends InheritedWidget {
+  const FlatCards({super.key, required super.child});
+
+  static bool on(BuildContext context) => context.getInheritedWidgetOfExactType<FlatCards>() != null;
+
+  @override
+  bool updateShouldNotify(FlatCards oldWidget) => false;
 }
 
 String fmtTime(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';

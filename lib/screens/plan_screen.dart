@@ -49,6 +49,7 @@ class _PlanScreenState extends State<PlanScreen> {
     final d = AppFocus.day.value;
     g.schedule = Schedule(next: DateTime(d.year, d.month, d.day, 9));
     store.changed();
+    AppFocus.openEditFor = g.id;
     AppFocus.graphId.value = g.id;
   }
 
@@ -379,7 +380,6 @@ class PlanJobOverlay extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([tabIndex, AppFocus.graphId, store, agent]),
       builder: (context, _) {
-        if (AppFocus.graphId.value == null) AppFocus.editShownFor = null;
         final g = tabIndex.value == 1 ? store.graphOf(AppFocus.graphId.value) : null;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
@@ -403,14 +403,14 @@ class _JobPanel extends StatefulWidget {
 }
 
 class _JobPanelState extends State<_JobPanel> {
-  bool open = false;
+  bool open = true; // details (schedule, steps…) shown straight away
 
   @override
   void initState() {
     super.initState();
-    // Once per job picked, not again when you come back to Plan.
-    if (AppFocus.editShownFor != widget.g.id) {
-      AppFocus.editShownFor = widget.g.id;
+    // Only a job just made (or "Open In Plan") opens its Edit sheet.
+    if (AppFocus.openEditFor == widget.g.id) {
+      AppFocus.openEditFor = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && tabIndex.value == 1) showJobEditSheet(context, widget.g);
       });
@@ -439,7 +439,6 @@ class _JobPanelState extends State<_JobPanel> {
   }
 
   void _run() {
-    AppFocus.editShownFor = g.id;
     AppFocus.graphId.value = g.id;
     if (!agent.isRunning(g)) agent.run(g);
     tabIndex.value = 2;

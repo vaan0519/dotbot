@@ -41,6 +41,8 @@ class Tools {
         log?.call('Reading $url');
         final res = await _get(url);
         return _clip(htmlToText(res), 6000);
+      case 'find_support_email':
+        return _findSupportEmail(arg('company', input), log);
       case 'wikipedia':
         return _wikipedia(arg('topic', input), arg('lang', 'en'), log);
       case 'weather':
@@ -206,6 +208,72 @@ class Tools {
       out.writeln('${i + 1}. $title — $href${snip.isEmpty ? '' : '\n   $snip'}');
     }
     return out.toString().trim();
+  }
+
+  /// Looks for a company's customer care email: searches the web, reads the
+  /// most likely pages and ranks the addresses found.
+  static Future<String> _findSupportEmail(String company, Log? log) async {
+    company = company.trim();
+    if (company.isEmpty) throw Exception('Which company, product or service?');
+    final slug = company.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final emailRx = RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}');
+    final found = <String, ({int score, Set<String> from})>{};
+
+    void collect(String text, String from, {int bonus = 0}) {
+      for (final m in emailRx.allMatches(text)) {
+        final e = m.group(0)!.toLowerCase().replaceAll(RegExp(r'\.$'), '');
+        final local = e.split('@').first, domain = e.split('@').last;
+        if (RegExp(r'\.(png|jpe?g|gif|svg|webp|css|js)$').hasMatch(e)) continue;
+        if (RegExp(r'example\.|sentry|wixpress|domain\.com|email\.com|yourcompany|duckduckgo').hasMatch(domain)) continue;
+        var score = 1 + bonus;
+        if (RegExp(r'support|help|care|service|customer|kunden|kontakt|contact|hello|info|hilfe|servicio|assist').hasMatch(local)) score += 3;
+        if (slug.length >= 3 && domain.replaceAll(RegExp(r'[^a-z0-9]'), '').contains(slug.substring(0, slug.length.clamp(3, 8)))) score += 4;
+        if (RegExp(r'no-?reply|donotreply|privacy|datenschutz|abuse|press|presse|jobs|career|invest|legal|dpo').hasMatch(local)) score -= 4;
+        final old = found[e];
+        found[e] = (score: (old?.score ?? 0) + score, from: {...?old?.from, from});
+      }
+    }
+
+    final urls = <String>[];
+    for (final q in ['$company customer service email address', '$company support contact email']) {
+      log?.call('Searching "$q"');
+      final html = await _get('https://html.duckduckgo.com/html/?q=${Uri.encodeQueryComponent(q)}');
+      collect(htmlToText(html), 'search results');
+      for (final l in RegExp(r'class="result__a"[^>]*href="([^"]+)"').allMatches(html).take(5)) {
+        var href = l.group(1)!;
+        final uddg = RegExp(r'uddg=([^&]+)').firstMatch(href)?.group(1);
+        if (uddg != null) href = Uri.decodeComponent(uddg);
+        if (href.startsWith('http') && !urls.contains(href)) urls.add(href);
+      }
+    }
+    // The company's own pages first, then the rest; read a few at once.
+    urls.sort((a, b) => (Uri.tryParse(b)?.host.replaceAll('.', '').contains(slug) == true ? 1 : 0)
+        .compareTo(Uri.tryParse(a)?.host.replaceAll('.', '').contains(slug) == true ? 1 : 0));
+    final pages = urls.take(5).toList();
+    log?.call('Reading ${pages.length} pages');
+    await Future.wait(pages.map((u) async {
+      try {
+        final res = await http.get(Uri.parse(u), headers: _ua).timeout(const Duration(seconds: 12));
+        if (res.statusCode >= 400) return;
+        final html = utf8.decode(res.bodyBytes, allowMalformed: true);
+        final own = slug.length >= 3 && Uri.parse(u).host.replaceAll('.', '').contains(slug);
+        collect(html.replaceAll('mailto:', ' '), u, bonus: own ? 2 : 0);
+      } catch (_) {}
+    }));
+
+    final ranked = found.entries.where((e) => e.value.score > 0).toList()
+      ..sort((a, b) => b.value.score.compareTo(a.value.score));
+    if (ranked.isEmpty) {
+      return 'No customer care email found for $company. They may only offer a contact form or chat. '
+          'Pages checked:\n${pages.join('\n')}';
+    }
+    final b = StringBuffer('Customer care email for $company: ${ranked.first.key}\n\nOther addresses found:\n');
+    for (final e in ranked.skip(1).take(4)) {
+      b.writeln('- ${e.key}');
+    }
+    b.writeln('\nFound on: ${ranked.first.value.from.take(2).join(', ')}');
+    b.write('Check it before sending — companies change addresses and some only use contact forms.');
+    return b.toString();
   }
 
   static Future<String> _wikipedia(String topic, String lang, Log? log) async {

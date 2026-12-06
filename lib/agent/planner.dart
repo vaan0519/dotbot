@@ -30,6 +30,7 @@ ${_skillList()}
 - 2 to 8 tasks in total, at most 3 levels deep. Keep titles under 6 words.
 - Set "needsApproval": true for anything that sends, buys, deletes or posts.
 - Prefer the phone and web skills above for real actions (maps, email, calendar, weather, search…).
+- To email a company's customer care/support: first "Find customer care email", then "Write email", then "Compose email" (ask me first).
 - If a needed ability is missing, add it to "newSkills" (type "prompt") and use its name.
 Reply with ONLY this JSON, no other text:
 {"title":"...","instructions":"what the whole job should achieve","tasks":[{"title":"...","instructions":"...","skill":"skill name","needsApproval":false,"children":[]}],"newSkills":[{"name":"...","description":"...","instructions":"...","type":"prompt"}]}''';

@@ -67,7 +67,7 @@ class Skill {
   }) : id = id ?? newId();
 
   String get permissionLabel => switch (type) {
-        'web_read' || 'web_search' || 'wikipedia' || 'weather' || 'currency' || 'rss' => 'Internet',
+        'web_read' || 'web_search' || 'find_support_email' || 'wikipedia' || 'weather' || 'currency' || 'rss' => 'Internet',
         'location' => 'Location',
         'read_email' => 'Email (Gmail or IMAP)',
         'compose_email' => 'Opens Mail',

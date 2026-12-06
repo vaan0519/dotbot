@@ -11,6 +11,7 @@ String skillEmoji(Skill? s) {
   final t = s.type;
   const byType = {
     'web_search': '🔎',
+    'find_support_email': '📇',
     'web_read': '🌐',
     'wikipedia': '📚',
     'weather': '🌦️',

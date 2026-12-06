@@ -231,7 +231,7 @@ class _ProposalCard extends StatelessWidget {
             child: FilledButton(
               onPressed: () {
                 store.selectGraph(g);
-                AppFocus.editShownFor = null; // open its Edit sheet in Plan
+                AppFocus.openEditFor = g.id; // open its Edit sheet in Plan
                 AppFocus.graphId.value = g.id;
                 final s = g.schedule;
                 if (s != null && s.enabled) AppFocus.day.value = DateTime(s.next.year, s.next.month, s.next.day);
@@ -245,7 +245,6 @@ class _ProposalCard extends StatelessWidget {
             onPressed: agent.isRunning(g)
                 ? null
                 : () {
-                    AppFocus.editShownFor = g.id; // run straight away, no Edit sheet
                     AppFocus.graphId.value = g.id;
                     agent.run(g);
                     tabIndex.value = 2;

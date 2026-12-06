@@ -14,8 +14,9 @@ class AppFocus {
   static final graphId = ValueNotifier<String?>(null); // job selected in Plan / shown in Do
   static final nodeId = ValueNotifier<String?>(null); // task selected in Do
   static final day = ValueNotifier<DateTime>(_today()); // day picked in the Plan calendar
-  /// The job whose Edit sheet Plan already opened (it opens once per job picked).
-  static String? editShownFor;
+  /// A job whose Edit sheet should open when its Plan panel appears (a job just
+  /// made, or "Open In Plan"). Tapping a job in Plan just shows its details.
+  static String? openEditFor;
   static final executeView = ValueNotifier<int>(0); // set to 1 to open the skills page (Execute opens it)
 
   static DateTime _today() {
@@ -305,12 +306,12 @@ Use "actions":[] when nothing should change.''';
         if (a['run_now'] == true || _runNow) {
           // Straight to Execute, no Edit sheet.
           _runNow = false;
-          AppFocus.editShownFor = g.id; // don't pop the Edit sheet later in Plan
           agent.run(g);
           tabIndex.value = 2;
           return ('Made "${g.title}" (${g.nodes.length} tasks) and started it', null);
         }
         // Show it in Plan with its Edit sheet open.
+        AppFocus.openEditFor = g.id;
         tabIndex.value = 1;
         return ('Made "${g.title}" (${g.nodes.length} tasks)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
       case 'edit_job':
@@ -527,7 +528,6 @@ Use "actions":[] when nothing should change.''';
     store.addGraph(day0);
     AppFocus.graphId.value = day0.id;
     AppFocus.nodeId.value = null;
-    AppFocus.editShownFor = day0.id;
     tabIndex.value = 2;
     agent.run(day0).then((_) {
       // Copy each branch's results back to its own job (status, output, logs, last run).

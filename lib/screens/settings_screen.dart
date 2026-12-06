@@ -54,28 +54,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: C.bg,
         appBar: AppBar(title: const Text('Settings'), backgroundColor: C.bg, foregroundColor: C.text),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-          const SectionLabel('Appearance'),
-          const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
-              ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
-            ],
-            selected: {dark},
-            onSelectionChanged: (v) => setDark(v.first),
-          ),
-          const SizedBox(height: 22),
-          const SectionLabel('Background runs'),
-          const SizedBox(height: 8),
-          const BackgroundSection(),
-          const SizedBox(height: 22),
-          Card2(
+          _Fold(
+            icon: Icons.auto_awesome_outlined,
+            title: 'AI Mode',
+            summary: ai.activeLabel,
+            open: true,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SectionLabel('AI mode'),
-              const SizedBox(height: 4),
-              Text(ai.activeLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<AiProvider>(
@@ -97,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onPressed: testing ? null : _test,
                 child: testing
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Test the AI'),
+                    : const Text('Test The AI'),
               ),
               if (testResult != null) ...[
                 const SizedBox(height: 8),
@@ -105,26 +89,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ]),
           ),
-          const SizedBox(height: 22),
-          const SectionLabel('On-device AI (private, free, works offline)'),
-          const SizedBox(height: 8),
-          const ModelSection(),
-          const SizedBox(height: 22),
-          const SectionLabel('Gemini API (bring your own key)'),
-          const SizedBox(height: 8),
-          const GeminiSection(),
-          const SizedBox(height: 22),
-          const SectionLabel('Email (for the "Read email" skill)'),
-          const SizedBox(height: 8),
-          const GmailSection(),
-          const SizedBox(height: 10),
-          const EmailSection(),
-          const SizedBox(height: 22),
-          const SectionLabel('Data'),
-          const SizedBox(height: 8),
-          Card2(
+          const _Fold(
+            icon: Icons.memory_outlined,
+            title: 'On-device AI',
+            summary: 'Private, free, works offline',
+            child: ModelSection(),
+          ),
+          const _Fold(
+            icon: Icons.key_outlined,
+            title: 'Gemini API',
+            summary: 'Bring your own key',
+            child: GeminiSection(),
+          ),
+          _Fold(
+            icon: Icons.mail_outline,
+            title: 'Email',
+            summary: gmail.connected ? 'Gmail: ${gmail.email}' : 'For the "Read email" skill',
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              GmailSection(),
+              SizedBox(height: 10),
+              EmailSection(),
+            ]),
+          ),
+          _Fold(
+            icon: Icons.schedule_outlined,
+            title: 'Background Runs',
+            summary: !Background.supported ? 'iPhone: coming soon' : (Background.enabled.value ? 'On' : 'Off'),
+            child: const BackgroundSection(),
+          ),
+          _Fold(
+            icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+            title: 'Appearance',
+            summary: dark ? 'Dark' : 'Light',
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+                ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+              ],
+              selected: {dark},
+              onSelectionChanged: (v) => setDark(v.first),
+            ),
+          ),
+          _Fold(
+            icon: Icons.storage_outlined,
+            title: 'Data',
+            summary: 'Everything stays on this phone',
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Everything stays on this phone. Load the demo tasks, skills and past runs to try every feature.',
+              Text('Load the demo tasks, skills and past runs to try every feature.',
                   style: TextStyle(fontSize: 13, color: C.muted)),
               const SizedBox(height: 10),
               OutlinedButton(
@@ -151,6 +163,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ]),
       );
     }));
+  }
+}
+
+/// A collapsible settings section: icon, title and a one-line summary;
+/// tap to open. Remembers which ones you opened while the app runs.
+class _Fold extends StatefulWidget {
+  final IconData icon;
+  final String title;
+  final String summary;
+  final bool open;
+  final Widget child;
+  const _Fold({required this.icon, required this.title, required this.summary, required this.child, this.open = false});
+
+  @override
+  State<_Fold> createState() => _FoldState();
+}
+
+class _FoldState extends State<_Fold> {
+  static final Map<String, bool> _remembered = {};
+  late bool open = _remembered[widget.title] ?? widget.open;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: C.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.border)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InkWell(
+            onTap: () => setState(() => _remembered[widget.title] = open = !open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              child: Row(children: [
+                Icon(widget.icon, size: 20, color: C.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.text)),
+                    Text(widget.summary,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.muted)),
+                  ]),
+                ),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(Icons.expand_more, color: C.muted),
+                ),
+              ]),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: open
+                ? Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: FlatCards(child: widget.child))
+                : const SizedBox(width: double.infinity),
+          ),
+        ]),
+      ),
+    );
   }
 }
 
