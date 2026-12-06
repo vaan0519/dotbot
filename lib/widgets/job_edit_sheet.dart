@@ -92,7 +92,7 @@ class _JobEditSheetState extends State<JobEditSheet> {
                       style: TextStyle(fontSize: 12, color: C.amberText)),
                 ),
               const SizedBox(height: 12),
-              // ---- the steps: same graph as Execute; tap a step to edit it by hand ----
+              // ---- the steps: same graph as Run; tap a step to edit it by hand ----
               GraphView(
                 graph: g,
                 live: true,

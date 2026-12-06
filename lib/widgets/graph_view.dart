@@ -62,8 +62,11 @@ class GraphView extends StatefulWidget {
   /// The tallest the graph area may get; it shrinks to fit the graph exactly.
   final double maxHeight;
 
+  /// When set, a small ✎ button at the bottom left (mirrors ◎ on the right).
+  final VoidCallback? onEdit;
+
   const GraphView(
-      {super.key, required this.graph, this.selectedId, this.onTap, this.live = false, this.maxHeight = 420});
+      {super.key, required this.graph, this.selectedId, this.onTap, this.live = false, this.maxHeight = 420, this.onEdit});
 
   static const nodeW = 172.0;
   static const nodeH = 72.0;
@@ -130,7 +133,7 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
 
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      // Fixed height (half the screen from Execute); the graph is fitted to the
+      // Fixed height (half the screen from Run); the graph is fitted to the
       // width with a slim gutter on both sides.
       final viewH = math.min(widget.maxHeight, box.maxHeight);
       const gutter = 6.0;
@@ -201,6 +204,24 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
               ]),
             ),
           ),
+          if (widget.onEdit != null)
+            Positioned(
+              left: 4,
+              bottom: 4,
+              child: Material(
+                color: C.surface2.withValues(alpha: 0.9),
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'Edit job',
+                  iconSize: 16,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.edit_outlined, color: C.muted),
+                  onPressed: widget.onEdit,
+                ),
+              ),
+            ),
           Positioned(
             right: 4,
             bottom: 4,

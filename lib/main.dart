@@ -89,7 +89,7 @@ class Shell extends StatelessWidget {
                   child: const Icon(Icons.play_circle_outline),
                 ),
                 selectedIcon: const Icon(Icons.play_circle),
-                label: 'Execute',
+                label: 'Run',
               ),
             ],
           ),

@@ -408,7 +408,7 @@ class _JobPanelState extends State<_JobPanel> {
   @override
   void initState() {
     super.initState();
-    // Only a job just made (or "Open In Plan") opens its Edit sheet.
+    // Only a job just made (or "Edit" in Think) opens its Edit sheet.
     if (AppFocus.openEditFor == widget.g.id) {
       AppFocus.openEditFor = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {

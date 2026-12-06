@@ -237,7 +237,7 @@ class _ProposalCard extends StatelessWidget {
                 if (s != null && s.enabled) AppFocus.day.value = DateTime(s.next.year, s.next.month, s.next.day);
                 tabIndex.value = 1;
               },
-              child: const Text('Open In Plan'),
+              child: const Text('Edit'),
             ),
           ),
           const SizedBox(width: 8),

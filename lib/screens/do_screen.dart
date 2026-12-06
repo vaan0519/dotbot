@@ -68,7 +68,7 @@ class _DoScreenState extends State<DoScreen> {
       }
       if (g == null) {
         return Column(children: [
-          TabHeader(title: 'Execute', subtitle: 'Nothing to run yet', actions: [
+          TabHeader(title: 'Run', subtitle: 'Nothing to run yet', actions: [
             HeaderButton(icon: Icons.handyman_outlined, tooltip: 'Skills', onPressed: () => openSkills(context)),
           ]),
           Expanded(
@@ -109,7 +109,7 @@ class _DoScreenState extends State<DoScreen> {
 
       return Column(children: [
         TabHeader(
-          title: 'Execute',
+          title: 'Run',
           subtitle: graph.title,
           onSubtitleTap: () => _pick(context),
           actions: [
@@ -170,6 +170,7 @@ class _DoScreenState extends State<DoScreen> {
           maxHeight: MediaQuery.sizeOf(context).height * 0.5, // fixed: half the screen
           selectedId: nodeId,
           onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
+          onEdit: () => showJobEditSheet(context, graph),
         ),
         const SizedBox(height: 8),
         _StepCard(graph: graph, run: run),
@@ -189,21 +190,24 @@ class _DoScreenState extends State<DoScreen> {
               Row(children: [
                 Expanded(
                   child: OutlinedButton(
+                    style: _tight,
                     onPressed: () => Navigator.of(context)
                         .push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: approvalNode))),
-                    child: const Text('Review'),
+                    child: const _OneLine('Review'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(onPressed: () => agent.answerApproval(graph, false), child: const Text('Skip')),
+                  child: OutlinedButton(
+                      style: _tight, onPressed: () => agent.answerApproval(graph, false), child: const _OneLine('Skip')),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: C.amber),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: C.amber, padding: const EdgeInsets.symmetric(horizontal: 6)),
                     onPressed: () => agent.answerApproval(graph, true),
-                    child: const Text('Approve'),
+                    child: const _OneLine('Approve'),
                   ),
                 ),
               ]),
@@ -212,14 +216,8 @@ class _DoScreenState extends State<DoScreen> {
         ],
         const SizedBox(height: 14),
         if (current != null) ...[
-          Row(children: [
-            Expanded(child: SectionLabel('Live log · ${current.title}')),
-            TextButton(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: current))),
-              child: const Text('Open Task'),
-            ),
-          ]),
+          SectionLabel('Live log · ${current.title}'),
+          const SizedBox(height: 4),
           LogList(current.logs.reversed.take(12).toList()),
           if (current.output.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -337,11 +335,6 @@ class _StepCard extends StatelessWidget {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: x)));
 
     final jobRow = Row(children: [
-      TextButton.icon(
-        onPressed: () => showJobEditSheet(context, graph),
-        icon: const Icon(Icons.edit_note, size: 18),
-        label: const Text('Edit Job'),
-      ),
       if (planner.canRevert(graph))
         TextButton.icon(
           onPressed: () => planner.revert(graph),
@@ -415,4 +408,16 @@ class _StepCard extends StatelessWidget {
       jobRow,
     ]);
   }
+}
+
+final _tight = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6));
+
+/// Button text that always stays on one line (shrinks a little if it must).
+class _OneLine extends StatelessWidget {
+  final String text;
+  const _OneLine(this.text);
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false));
 }

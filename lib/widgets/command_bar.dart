@@ -39,7 +39,7 @@ class _CommandBarState extends State<CommandBar> {
 
   void _prefix(String p, {bool sendNow = false}) {
     if (p == _runDay) {
-      // No AI needed: one tree for the day's jobs, straight to Execute.
+      // No AI needed: one tree for the day's jobs, straight to Run.
       final note = assistant.runDay(AppFocus.day.value);
       if (tabIndex.value == 2) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));

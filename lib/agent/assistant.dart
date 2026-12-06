@@ -17,7 +17,7 @@ class AppFocus {
   /// A job whose Edit sheet should open when its Plan panel appears (a job just
   /// made, or "Open In Plan"). Tapping a job in Plan just shows its details.
   static String? openEditFor;
-  static final executeView = ValueNotifier<int>(0); // set to 1 to open the skills page (Execute opens it)
+  static final executeView = ValueNotifier<int>(0); // set to 1 to open the skills page (the Run tab opens it)
 
   static DateTime _today() {
     final n = DateTime.now();
@@ -58,7 +58,7 @@ class Assistant extends ChangeNotifier {
     final now = DateTime.now();
     final b = StringBuffer()
       ..writeln('NOW: ${_dt(now)} (${_wd[now.weekday - 1]})')
-      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Execute (live run)'][tabIndex.value]}');
+      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Run (live run)'][tabIndex.value]}');
     final fg = store.graphOf(AppFocus.graphId.value);
     if (fg != null) {
       final fn = fg.nodes[AppFocus.nodeId.value];
@@ -107,8 +107,8 @@ class Assistant extends ChangeNotifier {
 
   static const _actions = '''
 Actions you can use (only these):
-{"do":"open","tab":"think|plan|execute|skills"}
-{"do":"select","job":"<job id>"}                      show a job (Plan panel / Execute graph)
+{"do":"open","tab":"think|plan|run|skills"}
+{"do":"select","job":"<job id>"}                      show a job (Plan panel / Run graph)
 {"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly|monthly|yearly","run_now":false}
    set "run_now":true when the user wants it done now ("run it now", "do it now")
 {"do":"edit_job","job":"<job id>","change":"<change in plain words, e.g. fewer subtasks>"}
@@ -132,7 +132,7 @@ Actions you can use (only these):
 {"do":"write_skill","description":"..."}
 {"do":"new_thought","title":"..."}
 Use the SELECTED job/task when the user says "this", "it" or "that". Use ids from the state exactly.
-Every action works from every screen: e.g. while a job runs in Execute the user can add or edit other jobs, or skip/retry steps of the running one.''';
+Every action works from every screen: e.g. while a job runs in Run the user can add or edit other jobs, or skip/retry steps of the running one.''';
 
   String _system(int tab) {
     final role = switch (tab) {
@@ -142,7 +142,7 @@ Every action works from every screen: e.g. while a job runs in Execute the user 
           '(more or fewer subtasks, other steps), use edit_job on that job.',
       1 => 'The user is in Plan (a calendar of jobs). Help them open, create, edit, rethink, schedule and run jobs. '
           'Dates like "tomorrow 9" are relative to NOW.',
-      _ => 'The user is in Execute (watching jobs run, or browsing skills). Help them run, pause, stop, approve, '
+      _ => 'The user is in Run (watching jobs run, or browsing skills). Help them run, pause, stop, approve, '
           'skip or retry steps, change jobs or skills, '
           'and add or schedule new ones without leaving the screen.',
     };
@@ -281,7 +281,7 @@ Use "actions":[] when nothing should change.''';
     switch (what) {
       case 'open':
         final tab = (a['tab'] ?? '').toString();
-        tabIndex.value = switch (tab) { 'think' => 0, 'do' || 'execute' || 'skills' => 2, _ => 1 };
+        tabIndex.value = switch (tab) { 'think' => 0, 'do' || 'run' || 'execute' || 'skills' => 2, _ => 1 };
         if (tabIndex.value == 2) AppFocus.executeView.value = tab == 'skills' ? 1 : 0;
         return (null, null);
       case 'select':
@@ -304,7 +304,7 @@ Use "actions":[] when nothing should change.''';
         if (when != null) AppFocus.day.value = DateTime(when.year, when.month, when.day);
         store.changed();
         if (a['run_now'] == true || _runNow) {
-          // Straight to Execute, no Edit sheet.
+          // Straight to Run, no Edit sheet.
           _runNow = false;
           agent.run(g);
           tabIndex.value = 2;
@@ -413,7 +413,7 @@ Use "actions":[] when nothing should change.''';
       case 'write_skill':
         final s = await planner.writeSkill((a['description'] ?? '').toString());
         if (thought != null) thought.messages.lastOrNull?.skillId = s.id;
-        return ('Wrote the skill "${s.name}" (test it in Execute › Toolbox)', null);
+        return ('Wrote the skill "${s.name}" (test it in Run › Skills)', null);
       case 'new_thought':
         final t = store.newThought((a['title'] ?? 'New thought').toString());
         store.selectThought(t);
