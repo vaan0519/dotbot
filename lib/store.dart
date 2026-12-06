@@ -142,6 +142,20 @@ class AppStore extends ChangeNotifier {
     return t;
   }
 
+  Thought? thoughtOf(String? id) => id == null ? null : thoughts.where((t) => t.id == id).firstOrNull;
+
+  /// A small thought holding where a job came from, for jobs made outside Think.
+  Thought originThought(TaskGraph g, String request) {
+    final t = Thought(title: g.title, messages: [
+      ChatMsg('user', request),
+      ChatMsg('ai', 'Made the job "${g.title}".', graphId: g.id),
+    ]);
+    thoughts.add(t);
+    g.thoughtId = t.id;
+    changed();
+    return t;
+  }
+
   void selectThought(Thought t) {
     currentThoughtId = t.id;
     changed();

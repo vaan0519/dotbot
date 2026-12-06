@@ -5,6 +5,7 @@ import '../app.dart';
 import '../models.dart';
 import '../widgets/common.dart';
 import '../widgets/job_edit_sheet.dart';
+import '../widgets/thought_link.dart';
 import 'task_screen.dart';
 
 /// Plan: a month calendar of jobs. Pick a day to see its jobs; tap a job for
@@ -48,7 +49,7 @@ class _PlanScreenState extends State<PlanScreen> {
     final g = store.newBlankGraph(name.trim());
     final d = AppFocus.day.value;
     g.schedule = Schedule(next: DateTime(d.year, d.month, d.day, 9));
-    store.changed();
+    store.originThought(g, 'New job: ${name.trim()}');
     AppFocus.openEditFor = g.id;
     AppFocus.graphId.value = g.id;
   }
@@ -64,6 +65,12 @@ class _PlanScreenState extends State<PlanScreen> {
         final ranOnly = store.graphs.where((g) => _ranOn(g, day) && !onDay.contains(g)).toList();
         final unscheduled = store.graphs.where((g) => g.schedule == null || !g.schedule!.enabled).toList()
           ..sort((a, b) => (a.schedule?.next ?? a.created).compareTo(b.schedule?.next ?? b.created));
+        final thoughtsOn = store.thoughts.where((t) => t.activeOn(day)).toList()
+          ..sort((a, b) => b.updated.compareTo(a.updated));
+        // Days with thought activity, for the calendar's hollow dots.
+        final thoughtDays = <int>{
+          for (final t in store.thoughts) ...[_dayKey(t.created), for (final m in t.messages) _dayKey(m.at)]
+        };
 
         void goTo(DateTime d) {
           AppFocus.day.value = DateTime(d.year, d.month, d.day);
@@ -144,6 +151,7 @@ class _PlanScreenState extends State<PlanScreen> {
                 selected: day,
                 today: _today,
                 jobsOn: _jobsOn,
+                thoughtDays: thoughtDays,
                 onPick: (d) {
                   AppFocus.day.value = d;
                   if (d.month != month.month) setState(() => month = DateTime(d.year, d.month));
@@ -172,6 +180,13 @@ class _PlanScreenState extends State<PlanScreen> {
                 _JobTile(g,
                     time: onDay.contains(g) ? fmtTime(g.schedule!.next) : 'ran\n${fmtTime(g.lastRunAt!)}',
                     selected: g.id == selected?.id),
+
+              if (thoughtsOn.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SectionLabel('Thoughts · ${thoughtsOn.length}'),
+                const SizedBox(height: 8),
+                for (final t in thoughtsOn) _ThoughtTile(t, day),
+              ],
 
               if (unscheduled.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -203,9 +218,10 @@ class _MonthGrid extends StatelessWidget {
   final DateTime selected;
   final DateTime today;
   final List<TaskGraph> Function(DateTime) jobsOn;
+  final Set<int> thoughtDays;
   final ValueChanged<DateTime> onPick;
   const _MonthGrid(
-      {required this.month, this.weekly = false, required this.selected, required this.today, required this.jobsOn, required this.onPick});
+      {required this.month, this.weekly = false, required this.selected, required this.today, required this.jobsOn, this.thoughtDays = const {}, required this.onPick});
 
   @override
   Widget build(BuildContext context) {
@@ -267,8 +283,63 @@ class _MonthGrid extends StatelessWidget {
                     margin: const EdgeInsets.symmetric(horizontal: 1.5),
                     decoration: BoxDecoration(shape: BoxShape.circle, color: _jobColor(g)),
                   ),
-                if (jobs.isEmpty) const SizedBox(height: 5),
+                if (thoughtDays.contains(_dayKey(d)))
+                  Container(
+                    width: 5,
+                    height: 5,
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.muted, width: 1)),
+                  ),
+                if (jobs.isEmpty && !thoughtDays.contains(_dayKey(d))) const SizedBox(height: 5),
               ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+int _dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
+
+/// A thought that was started or written in on the picked day.
+class _ThoughtTile extends StatelessWidget {
+  final Thought t;
+  final DateTime day;
+  const _ThoughtTile(this.t, this.day);
+
+  @override
+  Widget build(BuildContext context) {
+    final msgs = t.messages.where((m) => _dayKey(m.at) == _dayKey(day)).length;
+    final jobs = store.graphs.where((g) => g.thoughtId == t.id).length;
+    final started = _dayKey(t.created) == _dayKey(day);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: C.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.border)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => openThought(t),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(children: [
+              Icon(Icons.chat_bubble_outline, size: 18, color: C.muted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: C.text)),
+                  Text(
+                    [
+                      started ? 'Started' : 'Edited',
+                      if (msgs > 0) '$msgs message${msgs == 1 ? '' : 's'}',
+                      if (jobs > 0) '→ $jobs job${jobs == 1 ? '' : 's'}',
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 12, color: C.muted),
+                  ),
+                ]),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: C.muted),
             ]),
           ),
         ),
@@ -524,7 +595,9 @@ class _JobPanelState extends State<_JobPanel> {
 
               // ---- expanded: schedule, steps, last run, manage ----
               if (open) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                ThoughtLink(g),
+                const SizedBox(height: 4),
                 const SectionLabel('Schedule'),
                 SwitchListTile(
                   contentPadding: const EdgeInsets.only(right: 8),

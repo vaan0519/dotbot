@@ -9,6 +9,7 @@ import '../models.dart';
 import '../widgets/common.dart';
 import '../widgets/graph_view.dart';
 import '../widgets/job_edit_sheet.dart';
+import '../widgets/thought_link.dart';
 import 'skill_screen.dart';
 import 'skills_screen.dart';
 import 'task_screen.dart';
@@ -164,6 +165,8 @@ class _DoScreenState extends State<DoScreen> {
           Text('$done / $total tasks', style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
         const SizedBox(height: 8),
+        if (graph.thoughtId != null) ThoughtLink(graph),
+        const SizedBox(height: 4),
         GraphView(
           graph: graph,
           live: true,

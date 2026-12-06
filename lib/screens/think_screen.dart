@@ -98,6 +98,40 @@ class _ThinkScreenState extends State<ThinkScreen> {
               onTap: _openSettings,
             ),
           ),
+        // Jobs that came out of this thought.
+        if (t != null && store.graphs.any((g) => g.thoughtId == t.id))
+          SizedBox(
+            height: 34,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              children: [
+                for (final g in store.graphs.where((g) => g.thoughtId == t.id))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Material(
+                      color: C.surface,
+                      shape: StadiumBorder(side: BorderSide(color: C.border)),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => openJobInPlan(g),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(agent.isRunning(g) ? Icons.play_circle_outline : Icons.event_outlined, size: 14, color: C.accent),
+                            const SizedBox(width: 5),
+                            Text(
+                              g.schedule?.enabled == true ? '${g.title} · ${fmtDateTime(g.schedule!.next)}' : g.title,
+                              style: TextStyle(fontSize: 12, color: C.text, fontWeight: FontWeight.w500),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Expanded(
           child: msgs.isEmpty
               ? const _Empty()

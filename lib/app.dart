@@ -20,6 +20,21 @@ final assistant = Assistant();
 /// Which bottom tab is showing (0 Think, 1 Plan, 2 Run). The app reopens on the last one (Plan at first).
 final tabIndex = ValueNotifier<int>(1);
 
+/// Shows a thought in Think.
+void openThought(Thought t) {
+  store.selectThought(t);
+  tabIndex.value = 0;
+}
+
+/// Shows a job in Plan (its day and panel).
+void openJobInPlan(TaskGraph g) {
+  final n = g.schedule?.enabled == true ? g.schedule!.next : null;
+  if (n != null) AppFocus.day.value = DateTime(n.year, n.month, n.day);
+  store.selectGraph(g);
+  AppFocus.graphId.value = g.id;
+  tabIndex.value = 1;
+}
+
 /// Runs scheduled jobs while the app is open (checked every 30 s and on resume).
 class Scheduler with WidgetsBindingObserver {
   Timer? _timer;

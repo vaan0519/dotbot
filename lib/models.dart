@@ -451,11 +451,19 @@ class Thought {
   String title;
   List<ChatMsg> messages;
   DateTime updated;
+  DateTime created;
 
-  Thought({String? id, required this.title, List<ChatMsg>? messages, DateTime? updated})
+  Thought({String? id, required this.title, List<ChatMsg>? messages, DateTime? updated, DateTime? created})
       : id = id ?? newId(),
         messages = messages ?? [],
-        updated = updated ?? DateTime.now();
+        updated = updated ?? DateTime.now(),
+        created = created ?? (messages != null && messages.isNotEmpty ? messages.first.at : (updated ?? DateTime.now()));
+
+  /// Started or written in on [day].
+  bool activeOn(DateTime day) {
+    bool same(DateTime x) => x.year == day.year && x.month == day.month && x.day == day.day;
+    return same(created) || messages.any((m) => same(m.at));
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -468,5 +476,6 @@ class Thought {
         title: j['title'] ?? 'Thought',
         messages: ((j['messages'] as List?) ?? const []).map((e) => ChatMsg.fromJson(Map<String, dynamic>.from(e))).toList(),
         updated: DateTime.tryParse(j['updated'] ?? ''),
+        created: DateTime.tryParse(j['created'] ?? ''),
       );
 }

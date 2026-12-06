@@ -78,7 +78,8 @@ class Assistant extends ChangeNotifier {
       final status = agent.isRunning(g)
           ? 'running now'
           : (g.lastRunAt == null ? 'never run' : 'last run ${_dt(g.lastRunAt!)} ${g.lastRunResult.isEmpty ? '' : g.lastRunResult}');
-      b.writeln('- ${g.id} "${g.title}" | $when | $status');
+      final from = store.thoughtOf(g.thoughtId);
+      b.writeln('- ${g.id} "${g.title}" | $when | $status${from == null ? '' : ' | from thought ${from.id}'}');
       final r = agent.runOf(g);
       if (r != null) {
         final cur = g.nodes[r.currentNodeId];
@@ -99,7 +100,7 @@ class Assistant extends ChangeNotifier {
     }
     b.writeln('\nTHOUGHTS:');
     for (final th in (List.of(store.thoughts)..sort((a, b) => b.updated.compareTo(a.updated))).take(8)) {
-      b.writeln('- ${th.id} "${th.title}"');
+      b.writeln('- ${th.id} "${th.title}" (started ${_dt(th.created)})');
     }
     b.writeln('\nSKILLS: ${store.skills.map((s) => '${s.name}${s.builtIn ? '' : ' (mine)'}').join(', ')}');
     return b.toString();
@@ -121,6 +122,7 @@ Actions you can use (only these):
 {"do":"retry","job":"<job id>"}                        retry the step the job is stuck on
 {"do":"run_step","job":"<job id>","task":"<task id>"}  run just this step (and its subtasks)
 {"do":"edit_task","job":"<job id>","task":"<task id>","title":"...","instructions":"...","skill":"skill name","needsApproval":false}  change one step directly (give only what changes)
+{"do":"link","job":"<job id>","thought":"<thought id, or none>"}  connect a job to the thought it came from
 {"do":"revert","job":"<job id>"}                       undo the last change to the job's steps
 {"do":"edit_skill","skill":"<skill name>","change":"<what to change>"}
 {"do":"look","job":"<job id>","task":"<task id, optional>"}   read details you don't have: all steps, instructions, outputs, recent logs.
@@ -189,6 +191,7 @@ Use "actions":[] when nothing should change.''';
 
     // "Run Now" (or saying "run it now") makes a new job start right away, even if
     // the model forgets the run_now flag.
+    _lastAsk = text;
     _runNow = RegExp(r'\b(run|do|start) (it )?(right )?now\b', caseSensitive: false).hasMatch(text);
     final keep = history.length > 12 ? history.sublist(history.length - 12) : history;
     String said;
@@ -298,6 +301,8 @@ Use "actions":[] when nothing should change.''';
             : thought.messages.where((m) => m.text != '…').map((m) => AiTurn(m.isUser, m.text)).toList();
         final g = await planner.plan(request,
             context: ctx.length > 8 ? ctx.sublist(ctx.length - 8) : ctx, thoughtId: thought?.id);
+        // Made outside Think: keep where it came from in a small thought.
+        if (thought == null) store.originThought(g, _lastAsk.trim().isEmpty ? request : _lastAsk.trim());
         final when = _parseWhen(a['when']);
         if (when != null) g.schedule = Schedule(next: when, repeat: _repeat(a['repeat']));
         AppFocus.graphId.value = g.id;
@@ -356,6 +361,13 @@ Use "actions":[] when nothing should change.''';
         final g = job()!;
         agent.answerApproval(g, a['yes'] != false);
         return (a['yes'] == false ? 'Skipped the step' : 'Approved the step', null);
+      case 'link':
+        final g = job()!;
+        final tid = (a['thought'] ?? '').toString();
+        final t = store.thoughtOf(tid) ?? store.thoughts.where((x) => x.title.toLowerCase() == tid.toLowerCase()).firstOrNull;
+        g.thoughtId = t?.id;
+        store.changed();
+        return (t == null ? 'Unlinked "${g.title}" from its thought' : 'Linked "${g.title}" to "${t.title}"', null);
       case 'skip':
         final g = job()!;
         final n = task(g);
@@ -560,6 +572,7 @@ Use "actions":[] when nothing should change.''';
   static bool _isDayRun(TaskGraph g) => g.root.title.startsWith('All jobs · ');
 
   bool _runNow = false;
+  String _lastAsk = '';
   VoidCallback? _undo;
   bool get canUndo => _undo != null;
   void undo() {
