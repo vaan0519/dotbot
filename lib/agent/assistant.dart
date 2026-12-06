@@ -169,7 +169,7 @@ Use "actions":[] when nothing should change.''';
     text = text.trim();
     if (text.isEmpty || busy) return;
     if (!ai.isReady) {
-      last = AssistantReply(text, 'Set up an AI first: tap ⚙ and download an on-device model or add a Gemini key.');
+      last = AssistantReply(text, 'Set up an AI first: tap ⚙ and download an on-device model or add an API key (Gemini, Groq, OpenRouter, OpenAI or Claude).');
       notifyListeners();
       return;
     }

@@ -93,7 +93,7 @@ class _ThinkScreenState extends State<ThinkScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: InfoBanner(
-              text: 'Set up an AI first: download an on-device model or add your Gemini API key.',
+              text: 'Set up an AI first: download an on-device model or add an API key (Gemini, Groq and OpenRouter are free).',
               action: 'Set up',
               onTap: _openSettings,
             ),

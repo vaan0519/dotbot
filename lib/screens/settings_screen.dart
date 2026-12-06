@@ -7,6 +7,7 @@ import '../agent/gmail.dart';
 import '../background.dart';
 import '../agent/tools.dart';
 import '../ai/ai_service.dart';
+import '../ai/cloud_ai.dart';
 import '../ai/gemini_ai.dart';
 import '../ai/model_catalog.dart';
 import '../app.dart';
@@ -68,14 +69,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   segments: const [
                     ButtonSegment(value: AiProvider.auto, label: Text('Auto')),
                     ButtonSegment(value: AiProvider.local, label: Text('On-device')),
-                    ButtonSegment(value: AiProvider.gemini, label: Text('Gemini')),
+                    ButtonSegment(value: AiProvider.gemini, label: Text('API Key')),
                   ],
                   selected: {ai.provider},
                   onSelectionChanged: (s) => ai.setProvider(s.first),
                 ),
               ),
               const SizedBox(height: 6),
-              Text('Auto uses Gemini when you have added a key, otherwise the on-device model.',
+              Text('Auto uses your API key (${cloudProvider(ai.cloud).name}) when you have added one, otherwise the on-device model.',
                   style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 10),
               OutlinedButton(
@@ -98,8 +99,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const _Fold(
             icon: Icons.key_outlined,
-            title: 'Gemini API',
-            summary: 'Bring your own key',
+            title: 'API Keys',
+            summary: 'Gemini, Groq, OpenRouter (free) · OpenAI, Claude',
             child: GeminiSection(),
           ),
           _Fold(
@@ -390,7 +391,7 @@ class _ModelRow extends StatelessWidget {
 }
 
 // =====================================================================
-// Gemini keys (like ClipChop): open AI Studio, auto-paste, several keys
+// API keys (like ClipChop): pick a provider, open its key page, auto-paste, several keys
 // =====================================================================
 
 class GeminiSection extends StatefulWidget {
@@ -405,6 +406,9 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
   bool validating = false;
   bool autoDetected = false;
   String? error;
+  String pid = ai.cloud; // the provider shown (and used)
+
+  CloudProvider get prov => cloudProvider(pid);
 
   @override
   void initState() {
@@ -432,7 +436,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final text = data?.text?.trim() ?? '';
       final looksLikeKey = RegExp(r'^\S{30,}$').hasMatch(text);
-      if (looksLikeKey && !ai.geminiKeys.contains(text) && mounted && _key.text != text) {
+      if (looksLikeKey && !ai.keysOf(pid).contains(text) && mounted && _key.text != text) {
         setState(() {
           _key.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
           autoDetected = true;
@@ -443,12 +447,12 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
   }
 
   Future<void> _openAiStudio() async {
-    final uri = Uri.parse('https://aistudio.google.com/app/apikey');
+    final uri = Uri.parse(prov.keyUrl);
     try {
       // In-app browser: when it's closed, the copied key is picked up automatically.
       await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
     } catch (_) {
-      if (mounted) toast(context, 'Could not open the browser. Visit aistudio.google.com/app/apikey.');
+      if (mounted) toast(context, 'Could not open the browser. Visit ${prov.keyUrl}');
     }
   }
 
@@ -468,7 +472,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
       validating = true;
       error = null;
     });
-    final err = await ai.addGeminiKey(_key.text);
+    final err = await ai.addKey(pid, _key.text);
     if (!mounted) return;
     setState(() {
       validating = false;
@@ -478,35 +482,71 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
         autoDetected = false;
       }
     });
-    if (err == null) toast(context, 'Gemini connected.');
+    if (err == null) toast(context, '${prov.name} connected.');
   }
 
   @override
   Widget build(BuildContext context) {
     return AppBuilder(builder: (context) {
       final sel = ai.selectedGeminiModel;
+      final keys = ai.keysOf(pid);
+      final models = ai.modelsOf(pid);
+      final selModel = ai.selectedModelOf(pid);
       return Card2(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(
-            'DotBot can use your free Gemini API key for smarter plans and skills, with no subscription. '
-            'Calls go straight from this phone to Google.',
+            'DotBot can use your own API key for smarter plans and skills, with no subscription. '
+            'Calls go straight from this phone to the provider. Free keys are marked FREE.',
             style: TextStyle(fontSize: 13, color: C.muted, height: 1.4),
           ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final c in cloudProviders)
+              ChoiceChip(
+                selected: pid == c.id,
+                label: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(c.name),
+                  if (c.free) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(color: C.ok, borderRadius: BorderRadius.circular(6)),
+                      child: const Text('FREE', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                  if (ai.keysOf(c.id).isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.check_circle, size: 14, color: C.ok),
+                  ],
+                ]),
+                onSelected: (_) {
+                  setState(() {
+                    pid = c.id;
+                    error = null;
+                    autoDetected = false;
+                    _key.clear();
+                  });
+                  ai.setCloud(c.id);
+                },
+              ),
+          ]),
+          const SizedBox(height: 6),
+          Text('${prov.blurb} DotBot uses ${prov.name} for API calls.', style: TextStyle(fontSize: 12, color: C.muted, height: 1.35)),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
                 color: C.surface2, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Step 1: Get your free key', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              Text('Step 1: Get your ${prov.free ? 'free ' : ''}key', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
               const SizedBox(height: 4),
-              Text('Create a key in 1 click with your Google account, then tap Copy.',
+              Text('Sign in at ${prov.site}, create a key, then tap Copy.',
                   style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(side: BorderSide(color: C.accent), foregroundColor: C.accent),
                 icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('Open Google AI Studio', style: TextStyle(fontWeight: FontWeight.w600)),
+                label: Text(pid == 'gemini' ? 'Open Google AI Studio' : 'Open ${prov.name}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 onPressed: _openAiStudio,
               ),
             ]),
@@ -530,7 +570,7 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
                   }
                 },
                 decoration: InputDecoration(
-                  hintText: 'Paste AIzaSy… key here',
+                  hintText: 'Paste ${prov.keyHint} key here',
                   errorText: error,
                   suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
@@ -572,32 +612,37 @@ class _GeminiSectionState extends State<GeminiSection> with WidgetsBindingObserv
               Text('Key auto-detected from clipboard!', style: TextStyle(color: C.ok, fontSize: 12, fontWeight: FontWeight.w600)),
             ]),
           ],
-          if (ai.geminiKeys.isNotEmpty) ...[
+          if (keys.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text('Saved keys (DotBot moves to the next one when a key hits its limit)',
                 style: TextStyle(fontSize: 12, color: C.muted)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final k in ai.geminiKeys)
+              for (final k in keys)
                 InputChip(
                   label: Text(k.length > 15 ? '${k.substring(0, 8)}…${k.substring(k.length - 4)}' : k),
-                  onDeleted: () => ai.removeGeminiKey(k),
+                  onDeleted: () => ai.removeKey(pid, k),
                 ),
             ]),
             const SizedBox(height: 14),
-            const Text('Model', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text('Model (${models.length} available)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
-              value: sel?.name,
+              key: ValueKey('model_$pid'),
+              value: selModel?.id,
               isExpanded: true,
               items: [
-                for (final m in ai.geminiModels)
-                  DropdownMenuItem(value: m.name, child: Text(m.displayName, overflow: TextOverflow.ellipsis)),
+                for (final m in models)
+                  DropdownMenuItem(
+                    value: m.id,
+                    child: Text(pid == 'gemini' ? m.name : m.label, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) {
-                if (v != null) ai.selectGeminiModel(v);
+                if (v != null) ai.selectModel(pid, v);
               },
             ),
+            if (pid == 'gemini')
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Thinking mode'),

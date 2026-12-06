@@ -26,7 +26,7 @@ class GeminiModel {
 /// Gemini API with the user's own keys (BYOK), like ClipChop: several keys can
 /// be added; a call moves to the next key/model when one is rate-limited.
 class GeminiAi {
-  /// Checks a key and returns the Flash text models it can use (newest first), or null if the key is bad.
+  /// Checks a key and returns every text model it can use (Flash first), or null if the key is bad.
   static Future<List<GeminiModel>?> validateAndFetchModels(String apiKey) async {
     try {
       final res = await http
@@ -41,16 +41,23 @@ class GeminiAi {
         final methods = (m['supportedGenerationMethods'] as List?) ?? const [];
         final name = (m['name'] ?? '').toString();
         final n = name.toLowerCase();
-        if (!methods.contains('generateContent') || !n.contains('flash')) continue;
-        if (['omni', 'live', 'tts', 'image', 'audio', 'embedding'].any(n.contains)) continue;
+        if (!methods.contains('generateContent')) continue;
+        if (['omni', 'live', 'tts', 'image', 'audio', 'embedding', 'aqa', 'veo', 'computer-use', 'robotics'].any(n.contains)) {
+          continue;
+        }
         out.add(GeminiModel(name, (m['displayName'] ?? name).toString(), m['thinking'] == true || !n.contains('1.5')));
       }
-      // "latest" aliases first, then newest versions
+      // Flash "latest" first (fast, big free limits), then other "latest" aliases, Flash, the rest; newest first.
+      int rank(String n) => n.contains('flash') && n.contains('latest')
+          ? 0
+          : n.contains('latest')
+              ? 1
+              : n.contains('flash')
+                  ? 2
+                  : 3;
       out.sort((a, b) {
-        final la = a.name.contains('latest') ? 0 : 1;
-        final lb = b.name.contains('latest') ? 0 : 1;
-        if (la != lb) return la - lb;
-        return b.name.compareTo(a.name);
+        final r = rank(a.name) - rank(b.name);
+        return r != 0 ? r : b.name.compareTo(a.name);
       });
       return out.isEmpty ? GeminiModel.defaults : out;
     } catch (_) {

@@ -35,8 +35,8 @@ The Android parts live in `packages/dotbot_native` (a small local plugin). Notif
 ## AI
 
 - **On-device** (private, free, offline) via [`flutter_edge_ai`](https://pub.dev/packages/flutter_edge_ai) (formerly `flutter_gemma`) with the LiteRT-LM engine: Gemma 4 E2B (2.6 GB) or Qwen3 0.6B, downloaded in the app.
-- **Gemini, bring your own key** — paste a key from Google AI Studio in *Think › settings*. Stored in the phone's secure storage; calls go straight to Google.
-- **Auto** uses Gemini when a key is set, otherwise the on-device model.
+- **Bring your own API key** — Google Gemini, Groq and OpenRouter (all have free keys), OpenAI and Anthropic Claude (paid). *Settings › API Keys* opens each provider's key page and picks up the copied key. Every chat model the key can use is listed (OpenRouter's free ones marked FREE). Keys are kept in the phone's secure storage; calls go straight to the provider.
+- **Auto** uses your API key when one is set, otherwise the on-device model.
 
 There is no backend: all data is a JSON file on the phone.
 

@@ -6,6 +6,7 @@ import 'package:flutter_edge_ai/flutter_edge_ai.dart' show CancelToken, Download
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cloud_ai.dart';
 import 'gemini_ai.dart';
 import 'local_ai.dart';
 import 'model_catalog.dart';
@@ -14,8 +15,9 @@ enum AiProvider { auto, local, gemini }
 
 enum LocalState { none, downloading, ready, failed }
 
-/// Picks the AI for each call: the on-device model, Gemini with the user's
-/// keys, or "auto" (Gemini when a key is set, otherwise on-device).
+/// Picks the AI for each call: the on-device model, a cloud API with the user's
+/// keys (Gemini, Groq, OpenRouter, OpenAI or Claude), or "auto" (the API when a
+/// key is set, otherwise on-device).
 class AiService extends ChangeNotifier {
   static const _secure = FlutterSecureStorage();
 
@@ -26,6 +28,12 @@ class AiService extends ChangeNotifier {
   List<GeminiModel> geminiModels = List.of(GeminiModel.defaults);
   String? geminiModel;
   bool thinking = false;
+
+  // ---- Other API providers (BYOK): Groq, OpenRouter, OpenAI, Claude ----
+  String cloud = 'gemini'; // the provider used for API calls
+  final Map<String, List<String>> cloudKeys = {};
+  final Map<String, List<CloudModel>> cloudModels = {};
+  final Map<String, String> cloudModel = {};
 
   // ---- On-device (like LifePilot) ----
   DeviceCheck device = DeviceCheck.unknown;
@@ -61,6 +69,17 @@ class AiService extends ChangeNotifier {
       if (raw != null) geminiKeys = List<String>.from(jsonDecode(raw));
     } catch (_) {
       geminiKeys = [];
+    }
+    cloud = p.getString('ai_cloud') ?? 'gemini';
+    for (final c in cloudProviders.where((c) => c.id != 'gemini')) {
+      try {
+        final raw = await _secure.read(key: 'keys_${c.id}');
+        cloudKeys[c.id] = raw == null ? [] : List<String>.from(jsonDecode(raw));
+        final models = jsonDecode(p.getString('models_${c.id}') ?? '[]') as List;
+        cloudModels[c.id] = models.map((e) => CloudModel.fromJson(Map<String, dynamic>.from(e))).toList();
+        final sel = p.getString('model_${c.id}');
+        if (sel != null) cloudModel[c.id] = sel;
+      } catch (_) {}
     }
 
     readyFile = p.getString('local_file');
@@ -101,13 +120,17 @@ class AiService extends ChangeNotifier {
   bool get hasGemini => geminiKeys.isNotEmpty;
   bool get localReady => localState == LocalState.ready;
 
-  bool get _useGemini => switch (provider) {
-        AiProvider.gemini => hasGemini,
+  /// The chosen API provider has a key.
+  bool get hasCloud => keysOf(cloud).isNotEmpty;
+
+  /// AiProvider.gemini means "use the API provider" (any of them, not just Gemini).
+  bool get _useCloud => switch (provider) {
+        AiProvider.gemini => hasCloud,
         AiProvider.local => false,
-        AiProvider.auto => hasGemini,
+        AiProvider.auto => hasCloud,
       };
 
-  bool get isReady => _useGemini || localReady;
+  bool get isReady => _useCloud || localReady;
 
   GeminiModel? get selectedGeminiModel {
     for (final m in geminiModels) {
@@ -117,7 +140,10 @@ class AiService extends ChangeNotifier {
   }
 
   String get activeLabel {
-    if (_useGemini) return 'Gemini · ${selectedGeminiModel?.displayName ?? 'Flash'}';
+    if (_useCloud) {
+      if (cloud == 'gemini') return 'Gemini · ${selectedGeminiModel?.displayName ?? 'Flash'}';
+      return '${cloudProvider(cloud).name} · ${selectedModelOf(cloud)?.name ?? 'model'}';
+    }
     if (localReady) return 'On-device · ${readyName ?? 'model'}';
     return 'No AI set up';
   }
@@ -126,6 +152,66 @@ class AiService extends ChangeNotifier {
     provider = p;
     notifyListeners();
     (await SharedPreferences.getInstance()).setString('ai_provider', p.name);
+  }
+
+  // ---------------- any API provider ----------------
+
+  Future<void> setCloud(String id) async {
+    cloud = id;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setString('ai_cloud', id);
+  }
+
+  List<String> keysOf(String id) => id == 'gemini' ? geminiKeys : (cloudKeys[id] ?? const []);
+
+  List<CloudModel> modelsOf(String id) => id == 'gemini'
+      ? [for (final m in geminiModels) CloudModel(m.name, m.displayName, free: true)]
+      : (cloudModels[id] ?? const []);
+
+  CloudModel? selectedModelOf(String id) {
+    final list = modelsOf(id);
+    final sel = id == 'gemini' ? selectedGeminiModel?.name : cloudModel[id];
+    return list.where((m) => m.id == sel).firstOrNull ?? list.firstOrNull;
+  }
+
+  /// Validates and adds a key for any provider. Returns an error message, or null when it worked.
+  Future<String?> addKey(String id, String key) async {
+    if (id == 'gemini') return addGeminiKey(key);
+    key = key.trim();
+    if (key.isEmpty) return 'Paste a key first.';
+    final keys = cloudKeys[id] ??= [];
+    if (keys.contains(key)) return null;
+    final models = await CloudAi.listModels(id, key);
+    if (models == null) return 'That key didn\'t work. Check it and try again.';
+    if (models.isEmpty) return 'This key works, but has no chat models.';
+    keys.add(key);
+    cloudModels[id] = models;
+    if (!models.any((m) => m.id == cloudModel[id])) cloudModel[id] = models.first.id;
+    await _saveCloud(id);
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> removeKey(String id, String key) async {
+    if (id == 'gemini') return removeGeminiKey(key);
+    cloudKeys[id]?.remove(key);
+    await _saveCloud(id);
+    notifyListeners();
+  }
+
+  Future<void> selectModel(String id, String model) async {
+    if (id == 'gemini') return selectGeminiModel(model);
+    cloudModel[id] = model;
+    await _saveCloud(id);
+    notifyListeners();
+  }
+
+  Future<void> _saveCloud(String id) async {
+    await _secure.write(key: 'keys_$id', value: jsonEncode(cloudKeys[id] ?? const []));
+    final p = await SharedPreferences.getInstance();
+    await p.setString('models_$id', jsonEncode((cloudModels[id] ?? const []).map((m) => m.toJson()).toList()));
+    final sel = cloudModel[id];
+    if (sel != null) await p.setString('model_$id', sel);
   }
 
   // ---------------- Gemini ----------------
@@ -318,7 +404,19 @@ class AiService extends ChangeNotifier {
     required List<AiTurn> turns,
     void Function(String partial)? onPartial,
   }) async {
-    if (_useGemini) {
+    if (_useCloud && cloud != 'gemini') {
+      final sel = selectedModelOf(cloud)?.id;
+      final out = await CloudAi.complete(
+        provider: cloud,
+        keys: keysOf(cloud),
+        models: [if (sel != null) sel, ...modelsOf(cloud).map((m) => m.id).where((m) => m != sel).take(2)],
+        system: system,
+        turns: [for (final t in turns) (t.user, t.text)],
+      );
+      onPartial?.call(out);
+      return out;
+    }
+    if (_useCloud) {
       final sel = selectedGeminiModel?.name;
       final models = <String>[if (sel != null) sel, ...geminiModels.map((m) => m.name).where((n) => n != sel).take(2)];
       final out = await GeminiAi.complete(
@@ -332,7 +430,7 @@ class AiService extends ChangeNotifier {
       return out;
     }
     if (!localReady) {
-      throw Exception('No AI is set up yet. Open AI settings to download an on-device model or add a Gemini API key.');
+      throw Exception('No AI is set up yet. Open AI settings to download an on-device model or add an API key.');
     }
     // Small on-device context: keep the newest turns that fit (≈4 chars per token).
     final budget = (readyTokens * 0.6 * 4).round();
