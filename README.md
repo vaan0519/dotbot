@@ -12,6 +12,19 @@ DotBot combines three things:
 
 Light and dark mode (Settings › Appearance; light by default).
 
+**Today** (first tab) is what DotBot did for you: the morning brief, today's results, anything that needs your OK, what's coming up, and your automations. A "Make DotBot daily" checklist sets up the rest.
+
+## Daily use (Android)
+
+- **Morning brief:** one notification each morning with your calendar, weather, headlines and important email.
+- **Notifications that do something:** results when a job finishes (never for "nothing new"), and Approve / Skip / Retry / Stop right on the notification when a job needs you or gets stuck. Failures always tell you.
+- **Automations:** start a job when a notification arrives (from an app, with a word), when you plug in to charge, connect to Wi-Fi, or arrive at / leave a place. The job gets what started it (e.g. the notification text) as input.
+- **Your phone's data as skills:** Read calendar, Find contact, Read SMS, Read notifications, Notify me.
+- **Ready-made jobs:** morning brief, notification digest, inbox summary, plan my day, price drop alert, exchange rate alert, weekly spending, week ahead, bill catcher, ready for tomorrow, home wrap-up.
+- **Quick capture:** share text to DotBot, "Ask DotBot" in the text-selection menu, a home-screen widget, a Quick Settings tile, app shortcuts (long-press the icon) and the assistant gesture.
+
+The Android parts live in `packages/dotbot_native` (a small local plugin). Notification access is what lets DotBot watch for notification, charging and Wi-Fi triggers while closed.
+
 **Skills** are what the agent can do: prompt skills (plain-language instructions by you or the AI) and built-in tools (web, maps, email, calendar, notes, …).
 
 ## Email
@@ -46,6 +59,6 @@ flutter run
 
 ## Limits (v0.1)
 
-- Scheduled jobs run while the app is open (or the next time you open it); no background runs yet.
+- Background runs, notifications and automations are Android only for now; on iPhone, jobs run while the app is open.
 - On-device models are small: planning and JSON are much better with Gemini.
 - The APK is signed with a committed test key (`android/app/dotbot-test.jks`) so builds update in place and the Google sign-in SHA-1 stays fixed. Not for the Play Store.

@@ -10,6 +10,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'daily/daily.dart';
 import 'models.dart';
 
 /// Background runs (Android only; iOS: coming soon).
@@ -101,6 +102,17 @@ class Background {
     }
     await _scheduleAlarms(force: true);
     return missing.isEmpty ? null : 'Still needed: ${missing.join(', ')}.';
+  }
+
+  /// Another background isolate runs jobs (a trigger fired while the app was
+  /// closed): show the running notification and its buttons there too.
+  static void attachRunNotification() {
+    if (!supported) return;
+    enabled.value = true;
+    _initService();
+    agent.addListener(_onAgent);
+    FlutterForegroundTask.initCommunicationPort();
+    FlutterForegroundTask.addTaskDataCallback(_onButton);
   }
 
   static Future<String> status() async {
@@ -274,6 +286,8 @@ Future<void> alarmFired() async {
     agent.addListener(Background._onAgent);
     FlutterForegroundTask.initCommunicationPort();
     FlutterForegroundTask.addTaskDataCallback(Background._onButton);
+    // Result / "needs you" notifications, and triggers that fire meanwhile.
+    await Daily.attachBackground();
     scheduler.tick(); // starts the due jobs and moves their schedules on
     // Keep this isolate alive until they finish (approvals wait for the notification buttons).
     final started = DateTime.now();
@@ -284,6 +298,7 @@ Future<void> alarmFired() async {
       agent.stop(g);
     }
     await store.saveNow();
+    await Daily.detachBackground();
     await FlutterForegroundTask.stopService();
     // Set the next alarms from the moved-on schedules.
     await Background._scheduleAlarms(force: true);

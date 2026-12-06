@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../agent/assistant.dart';
 import '../app.dart';
+import '../daily/daily.dart';
+import '../screens/today_screen.dart';
 
 /// The one chat bar under every tab. It talks to [assistant], which sees the
 /// whole app (as text) plus what's selected, and can change anything.
@@ -18,7 +20,27 @@ class _CommandBarState extends State<CommandBar> {
   final _focus = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    chatPrefill.addListener(_prefill);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prefill());
+  }
+
+  /// Text from the share sheet / "Ask DotBot" (widget, tile, assistant gesture): put it in and focus.
+  void _prefill() {
+    final t = chatPrefill.value;
+    if (t == null || !mounted) return;
+    chatPrefill.value = null;
+    if (t.isNotEmpty) {
+      _c.text = t;
+      _c.selection = TextSelection.collapsed(offset: _c.text.length);
+    }
+    _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
+    chatPrefill.removeListener(_prefill);
     _c.dispose();
     _focus.dispose();
     super.dispose();
@@ -32,12 +54,22 @@ class _CommandBarState extends State<CommandBar> {
   }
 
   static const _runDay = '__run_day__';
+  static const _brief = '__brief__';
+  static const _gallery = '__gallery__';
   static bool _isToday(DateTime d) {
     final n = DateTime.now();
     return d.year == n.year && d.month == n.month && d.day == n.day;
   }
 
   void _prefix(String p, {bool sendNow = false}) {
+    if (p == _brief) {
+      Daily.runBriefNow();
+      return;
+    }
+    if (p == _gallery) {
+      showJobGallery(context);
+      return;
+    }
     if (p == _runDay) {
       // No AI needed: one tree for the day's jobs, straight to Run.
       final note = assistant.runDay(AppFocus.day.value);
@@ -69,6 +101,7 @@ class _CommandBarState extends State<CommandBar> {
   /// Every hint text the chips can put at the start of the message (longest first).
   static final _allPrefixes = [
     'Make a task and run it now:',
+    'Every day at 08:00,',
     'Add a job for tomorrow 09:00:',
     'New job tomorrow 09:00:',
     'Change this job:',
@@ -92,6 +125,12 @@ class _CommandBarState extends State<CommandBar> {
           if (g != null) ('Edit', 'Change this job: ', false),
           if (g != null) ('Rethink', 'Rethink this job', true),
           (_isToday(AppFocus.day.value) ? 'Run Today\'s Jobs' : 'Run This Day\'s Jobs', _runDay, true),
+        ],
+      3 => [
+          if (Daily.brief != null) ('Brief Now', _brief, true),
+          ('Ready-Made Jobs', _gallery, true),
+          ('Add For Tomorrow', 'Add a job for tomorrow 09:00: ', false),
+          ('Every Day', 'Every day at 08:00, ', false),
         ],
       _ => [
           if (g != null && agent.stuckNode(g) != null) ('Retry', 'Retry the stuck step', true),
@@ -152,6 +191,7 @@ class _CommandBarState extends State<CommandBar> {
                     hintText: switch (tab) {
                       0 => 'Think out loud…',
                       1 => 'Add, change or run a job…',
+                      3 => 'Ask DotBot or add a daily job…',
                       _ => 'Control the run…',
                     },
                   ),

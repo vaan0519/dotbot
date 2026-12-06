@@ -69,6 +69,11 @@ class Skill {
   String get permissionLabel => switch (type) {
         'web_read' || 'web_search' || 'find_support_email' || 'wikipedia' || 'weather' || 'currency' || 'rss' => 'Internet',
         'location' => 'Location',
+        'read_calendar' => 'Calendar',
+        'find_contact' => 'Contacts',
+        'read_sms' => 'SMS',
+        'read_notifications' => 'Notification access',
+        'notify_me' => 'Notifications',
         'read_email' => 'Email (Gmail or IMAP)',
         'compose_email' => 'Opens Mail',
         'open_maps' || 'directions' => 'Opens Maps',

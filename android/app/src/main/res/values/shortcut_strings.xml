@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_ask">Ask DotBot</string>
+    <string name="shortcut_today">Today</string>
+    <string name="shortcut_brief">Morning brief now</string>
+</resources>

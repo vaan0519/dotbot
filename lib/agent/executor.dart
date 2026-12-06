@@ -38,6 +38,9 @@ class Agent extends ChangeNotifier {
 
   final Map<String, RunState> runs = {};
 
+  /// What started a run that a trigger began (e.g. the notification's text). Every step sees it.
+  static final Map<String, String> events = {};
+
   bool isRunning(TaskGraph g) => runs.containsKey(g.id);
   RunState? runOf(TaskGraph g) => runs[g.id];
   Iterable<TaskGraph> get runningGraphs => runs.keys.map(store.graphOf).whereType<TaskGraph>();
@@ -261,6 +264,8 @@ class Agent extends ChangeNotifier {
   /// and, for parents, the results of their children.
   String inputFor(TaskGraph g, TaskNode n) {
     final b = StringBuffer();
+    final ev = events[g.id];
+    if (ev != null && ev.isNotEmpty) b.writeln('What started this run: $ev');
     if (n.id != g.rootId) b.writeln('Overall goal: ${g.root.instructions.isEmpty ? g.root.title : g.root.instructions}');
     final p = g.nodes[n.parentId];
     if (p != null) {

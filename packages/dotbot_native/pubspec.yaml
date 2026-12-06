@@ -1,0 +1,19 @@
+name: dotbot_native
+description: DotBot's Android extras (notifications, calendar, contacts, SMS, notification listener, triggers, widget, quick tile).
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.appdev.dotbot_native
+        pluginClass: DotbotNativePlugin

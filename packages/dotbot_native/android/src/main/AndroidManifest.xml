@@ -1,0 +1,53 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Data the agent can read when you allow it -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <uses-permission android:name="android.permission.READ_SMS"/>
+    <!-- "When I arrive at / leave a place" triggers -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <application>
+        <!-- Reads notifications (for the "Read notifications" skill and notification triggers)
+             and keeps charging / Wi-Fi / place triggers listening in the background. -->
+        <service
+            android:name="com.appdev.dotbot_native.DotbotListener"
+            android:label="DotBot"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+
+        <!-- Quick Settings tile: "Ask DotBot" -->
+        <service
+            android:name="com.appdev.dotbot_native.AskTileService"
+            android:label="Ask DotBot"
+            android:icon="@drawable/ic_stat_dotbot"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <!-- Home-screen widget -->
+        <receiver
+            android:name="com.appdev.dotbot_native.DotbotWidget"
+            android:label="DotBot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dotbot_widget_info"/>
+        </receiver>
+
+        <!-- Buttons on DotBot's notifications (Approve, Skip, Retry, Run again…) -->
+        <receiver android:name="com.appdev.dotbot_native.ActionReceiver" android:exported="false"/>
+        <!-- Arrive at / leave a place -->
+        <receiver android:name="com.appdev.dotbot_native.PlaceReceiver" android:exported="false"/>
+    </application>
+</manifest>

@@ -17,7 +17,7 @@ final agent = Agent(ai, store);
 final planner = Planner(ai, store);
 final assistant = Assistant();
 
-/// Which bottom tab is showing (0 Think, 1 Plan, 2 Run). The app reopens on the last one (Plan at first).
+/// Which bottom tab is showing (0 Think, 1 Plan, 2 Run, 3 Today). The app reopens on the last one (Plan at first).
 final tabIndex = ValueNotifier<int>(1);
 
 /// Shows a thought in Think.
@@ -74,7 +74,7 @@ Future<void> loadTheme() async {
     final p = await SharedPreferences.getInstance();
     C.dark = p.getBool('dark_mode') ?? false;
     darkMode.value = C.dark;
-    tabIndex.value = (p.getInt('tab') ?? 1).clamp(0, 2);
+    tabIndex.value = (p.getInt('tab') ?? 1).clamp(0, 3);
     tabIndex.addListener(() => p.setInt('tab', tabIndex.value));
   } catch (_) {}
 }

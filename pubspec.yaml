@@ -26,6 +26,8 @@ dependencies:
   android_alarm_manager_plus: ^5.1.2 # wake up at a job's time (Android)
   flutter_foreground_task: ^11.0.3  # keep a running job alive + notification buttons
   share_plus: ">=13.0.0 <15.0.0" # share text to other apps
+  dotbot_native:                # Android extras: notifications, calendar, contacts, SMS, triggers, widget, tile
+    path: packages/dotbot_native
 
 dev_dependencies:
   flutter_test:

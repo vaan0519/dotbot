@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../native.dart';
 import 'gmail.dart';
 
 typedef Log = void Function(String text, {bool error});
@@ -128,6 +129,22 @@ class Tools {
         const wd = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
         return 'Now: ${wd[n.weekday - 1]}, ${n.toIso8601String().substring(0, 16).replaceAll('T', ' ')} '
             '(${n.timeZoneName}), ISO week ${_isoWeek(n)}.';
+      case 'read_calendar':
+        return _readCalendar(int.tryParse(arg('days', '1')) ?? 1, log);
+      case 'find_contact':
+        return _findContact(arg('name', input));
+      case 'read_sms':
+        return _readSms(int.tryParse(arg('count', '20')) ?? 20, arg('from'), log);
+      case 'read_notifications':
+        return _readNotifications(int.tryParse(arg('hours', '12')) ?? 12, arg('app'), int.tryParse(arg('count', '60')) ?? 60);
+      case 'notify_me':
+        final text = arg('text', input);
+        await Native.notify(
+          id: 40000 + (DateTime.now().millisecondsSinceEpoch % 10000),
+          title: arg('title', 'DotBot'),
+          text: _clip(text, 1500),
+        );
+        return 'Sent you a notification: "${arg('title', 'DotBot')}".';
       case 'calculator':
         final e = arg('expression', input);
         final v = Calc.eval(e);
@@ -422,6 +439,77 @@ class Tools {
         await client.logout();
       } catch (_) {}
     }
+  }
+
+  // ---------------- phone data (Android) ----------------
+
+  /// Asks for a permission while the app is open; in the background it just checks.
+  static Future<bool> _allowed(String permission) async =>
+      await Native.has(permission) || await Native.request(permission);
+
+  static String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static String _day(DateTime d) => '${_wd[d.weekday - 1]} ${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static Future<String> _readCalendar(int days, Log? log) async {
+    if (!Native.supported) return 'Reading the calendar works on Android only for now.';
+    if (!await _allowed('calendar')) {
+      return 'Calendar access is off, so no events could be read. Allow it in DotBot › Today › Make DotBot daily.';
+    }
+    final evs = await Native.calendar(days.clamp(1, 31));
+    log?.call('${evs.length} events');
+    if (evs.isEmpty) return days <= 1 ? 'No events today.' : 'No events in the next $days days.';
+    final out = StringBuffer();
+    for (final e in evs) {
+      final b = DateTime.fromMillisecondsSinceEpoch((e['begin'] as num).toInt());
+      final en = DateTime.fromMillisecondsSinceEpoch((e['end'] as num).toInt());
+      final when = e['allDay'] == true ? 'all day' : '${_hm(b)}–${_hm(en)}';
+      final loc = '${e['location'] ?? ''}'.trim();
+      out.writeln('${_day(b)} $when: ${e['title']}${loc.isEmpty ? '' : ' @ $loc'}');
+    }
+    return out.toString().trim();
+  }
+
+  static Future<String> _findContact(String name) async {
+    if (!Native.supported) return 'Contacts work on Android only for now.';
+    if (name.trim().isEmpty) throw Exception('Whose contact details?');
+    if (!await _allowed('contacts')) return 'Contacts access is off. Allow it in DotBot › Today › Make DotBot daily.';
+    final people = await Native.contacts(name);
+    if (people.isEmpty) return 'No contact matches "$name".';
+    return people
+        .map((p) => '${p['name']}: ${[...(p['phones'] as List? ?? const []), ...(p['emails'] as List? ?? const [])].toSet().join(', ')}')
+        .join('\n');
+  }
+
+  static Future<String> _readSms(int count, String from, Log? log) async {
+    if (!Native.supported) return 'Reading SMS works on Android only.';
+    if (!await _allowed('sms')) return 'SMS access is off. Allow it in DotBot › Today › Make DotBot daily.';
+    var msgs = await Native.sms(from.isEmpty ? count : 100);
+    if (from.isNotEmpty) msgs = msgs.where((m) => '${m['from']}'.toLowerCase().contains(from.toLowerCase())).take(count).toList();
+    log?.call('${msgs.length} messages');
+    if (msgs.isEmpty) return 'No SMS found.';
+    return msgs.map((m) {
+      final d = DateTime.fromMillisecondsSinceEpoch((m['date'] as num).toInt());
+      return '${_day(d)} ${_hm(d)} — ${m['from']}: ${_clip('${m['body']}'.replaceAll(RegExp(r'\s+'), ' '), 300)}';
+    }).join('\n');
+  }
+
+  static Future<String> _readNotifications(int hours, String app, int count) async {
+    if (!Native.supported) return 'Reading notifications works on Android only.';
+    if (!await Native.hasNotificationAccess()) {
+      return 'Notification access is off, so DotBot can\'t see notifications. Turn it on in DotBot › Today › Make DotBot daily.';
+    }
+    final since = DateTime.now().subtract(Duration(hours: hours.clamp(1, 168)));
+    final list = (await Native.recentNotifications()).where((n) {
+      final at = DateTime.fromMillisecondsSinceEpoch((n['at'] as num? ?? 0).toInt());
+      final okApp = app.isEmpty || '${n['app']} ${n['package']}'.toLowerCase().contains(app.toLowerCase());
+      return at.isAfter(since) && okApp;
+    }).take(count.clamp(1, 150)).toList();
+    if (list.isEmpty) return 'No notifications in the last $hours hours.';
+    return list.map((n) {
+      final at = DateTime.fromMillisecondsSinceEpoch((n['at'] as num).toInt());
+      return '${_hm(at)} ${n['app']} — ${n['title']}: ${_clip('${n['text']}'.replaceAll(RegExp(r'\s+'), ' '), 240)}';
+    }).join('\n');
   }
 
   // ---------------- notes ----------------

@@ -58,7 +58,7 @@ class Assistant extends ChangeNotifier {
     final now = DateTime.now();
     final b = StringBuffer()
       ..writeln('NOW: ${_dt(now)} (${_wd[now.weekday - 1]})')
-      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Run (live run)'][tabIndex.value]}');
+      ..writeln('SCREEN: ${const ['Think (chat)', 'Plan (calendar)', 'Run (live run)', 'Today (results feed)'][tabIndex.value]}');
     final fg = store.graphOf(AppFocus.graphId.value);
     if (fg != null) {
       final fn = fg.nodes[AppFocus.nodeId.value];
@@ -108,7 +108,7 @@ class Assistant extends ChangeNotifier {
 
   static const _actions = '''
 Actions you can use (only these):
-{"do":"open","tab":"think|plan|run|skills"}
+{"do":"open","tab":"think|plan|run|skills|today"}
 {"do":"select","job":"<job id>"}                      show a job (Plan panel / Run graph)
 {"do":"create_job","request":"<what the agent should do>","when":"YYYY-MM-DD HH:MM or empty","repeat":"once|daily|weekly|monthly|yearly","run_now":false}
    set "run_now":true when the user wants it done now ("run it now", "do it now")
@@ -144,6 +144,8 @@ Every action works from every screen: e.g. while a job runs in Run the user can 
           '(more or fewer subtasks, other steps), use edit_job on that job.',
       1 => 'The user is in Plan (a calendar of jobs). Help them open, create, edit, rethink, schedule and run jobs. '
           'Dates like "tomorrow 9" are relative to NOW.',
+      3 => 'The user is in Today (results of today\'s jobs, what needs them, automations). Help them run, '
+          'approve or change jobs, and add new daily jobs or schedules. Dates like "tomorrow 9" are relative to NOW.',
       _ => 'The user is in Run (watching jobs run, or browsing skills). Help them run, pause, stop, approve, '
           'skip or retry steps, change jobs or skills, '
           'and add or schedule new ones without leaving the screen.',
@@ -284,7 +286,7 @@ Use "actions":[] when nothing should change.''';
     switch (what) {
       case 'open':
         final tab = (a['tab'] ?? '').toString();
-        tabIndex.value = switch (tab) { 'think' => 0, 'do' || 'run' || 'execute' || 'skills' => 2, _ => 1 };
+        tabIndex.value = switch (tab) { 'think' => 0, 'do' || 'run' || 'execute' || 'skills' => 2, 'today' => 3, _ => 1 };
         if (tabIndex.value == 2) AppFocus.executeView.value = tab == 'skills' ? 1 : 0;
         return (null, null);
       case 'select':

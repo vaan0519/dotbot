@@ -11,6 +11,7 @@ import '../ai/gemini_ai.dart';
 import '../ai/model_catalog.dart';
 import '../app.dart';
 import '../widgets/common.dart';
+import 'today_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -110,6 +111,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SizedBox(height: 10),
               EmailSection(),
             ]),
+          ),
+          const _Fold(
+            icon: Icons.rocket_launch_outlined,
+            title: 'Daily Use',
+            summary: 'Brief, notifications, widget, tile, permissions',
+            child: DailySetupCard(),
           ),
           _Fold(
             icon: Icons.schedule_outlined,
