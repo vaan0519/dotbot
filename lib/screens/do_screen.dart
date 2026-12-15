@@ -173,7 +173,7 @@ class _DoScreenState extends State<DoScreen> {
           maxHeight: MediaQuery.sizeOf(context).height * 0.56, // fixed: most of the screen
           selectedId: nodeId,
           onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
-          onOpen: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: n))),
+          onOpen: (n) => showStepSheet(context, graph, n),
           onEdit: () => showJobEditSheet(context, graph),
         ),
         const SizedBox(height: 8),
@@ -195,8 +195,7 @@ class _DoScreenState extends State<DoScreen> {
                 Expanded(
                   child: OutlinedButton(
                     style: _tight,
-                    onPressed: () => Navigator.of(context)
-                        .push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: approvalNode))),
+                    onPressed: () => showStepSheet(context, graph, approvalNode),
                     child: const _OneLine('Review'),
                   ),
                 ),
@@ -335,8 +334,7 @@ class _StepCard extends StatelessWidget {
     final sel = graph.nodes[AppFocus.nodeId.value];
     final cur = graph.nodes[run?.currentNodeId];
     final n = stuck ?? sel ?? (run != null && run!.approvalNodeId == null ? cur : null);
-    void open(TaskNode x) =>
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: x)));
+    void open(TaskNode x) => showStepSheet(context, graph, x);
 
     final jobRow = Row(children: [
       if (planner.canRevert(graph))

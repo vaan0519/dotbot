@@ -43,13 +43,21 @@ class _PlanScreenState extends State<PlanScreen> {
     return r != null && r.year == day.year && r.month == day.month && r.day == day.day;
   }
 
+  /// New task from one sentence: the AI makes the steps, schedule and approvals,
+  /// then its screen opens with a review card. Without an AI: a blank task.
   Future<void> _newJob() async {
-    final name = await askText(context, 'New task', hint: 'e.g. Weekly job hunt');
-    if (name == null || name.trim().isEmpty) return;
-    final g = store.newBlankGraph(name.trim());
     final d = AppFocus.day.value;
+    final text = await askText(context, 'New task',
+        hint: ai.isReady ? 'e.g. every Monday 8:00 find Go jobs in Berlin and email me the top 3' : 'e.g. Weekly job hunt');
+    if (text == null || text.trim().isEmpty) return;
+    if (ai.isReady) {
+      final day = d == DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day) ? '' : ' (on ${fmtDate(d)} unless I said otherwise)';
+      assistant.send('Make a task: ${text.trim()}$day', 1);
+      return;
+    }
+    final g = store.newBlankGraph(text.trim());
     g.schedule = Schedule(next: DateTime(d.year, d.month, d.day, 9));
-    store.originThought(g, 'New task: ${name.trim()}');
+    store.originThought(g, 'New task: ${text.trim()}');
     AppFocus.openEditFor = g.id;
     AppFocus.graphId.value = g.id;
   }
@@ -483,7 +491,7 @@ class _JobPanelState extends State<_JobPanel> {
     if (AppFocus.openEditFor == widget.g.id) {
       AppFocus.openEditFor = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && tabIndex.value == 1) showJobEditSheet(context, widget.g);
+        if (mounted && tabIndex.value == 1) showJobEditSheet(context, widget.g, review: true);
       });
     }
   }
@@ -663,7 +671,7 @@ class _JobPanelState extends State<_JobPanel> {
                 for (final n in g.ordered())
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
+                    onTap: () => showStepSheet(context, g, n),
                     child: Padding(
                       padding: EdgeInsets.only(left: 14.0 * g.depthOf(n), top: 6, bottom: 6, right: 8),
                       child: Row(children: [
