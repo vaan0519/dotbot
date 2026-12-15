@@ -44,12 +44,12 @@ class _PlanScreenState extends State<PlanScreen> {
   }
 
   Future<void> _newJob() async {
-    final name = await askText(context, 'New job', hint: 'e.g. Weekly job hunt');
+    final name = await askText(context, 'New task', hint: 'e.g. Weekly job hunt');
     if (name == null || name.trim().isEmpty) return;
     final g = store.newBlankGraph(name.trim());
     final d = AppFocus.day.value;
     g.schedule = Schedule(next: DateTime(d.year, d.month, d.day, 9));
-    store.originThought(g, 'New job: ${name.trim()}');
+    store.originThought(g, 'New task: ${name.trim()}');
     AppFocus.openEditFor = g.id;
     AppFocus.graphId.value = g.id;
   }
@@ -83,7 +83,7 @@ class _PlanScreenState extends State<PlanScreen> {
             initialDate: day,
             firstDate: DateTime(2020),
             lastDate: DateTime(_today.year + 5, 12, 31),
-            helpText: 'Show jobs for',
+            helpText: 'Show tasks for',
           );
           if (d != null) goTo(d);
         }
@@ -109,7 +109,7 @@ class _PlanScreenState extends State<PlanScreen> {
                 tooltip: weekly ? 'Show the month' : 'Show one week',
                 onPressed: () => setState(() => weekly = !weekly),
               ),
-              HeaderButton(icon: Icons.add, tooltip: 'New job on this day', onPressed: _newJob),
+              HeaderButton(icon: Icons.add, tooltip: 'New task on this day', onPressed: _newJob),
             ],
           ),
           Expanded(
@@ -167,8 +167,8 @@ class _PlanScreenState extends State<PlanScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(
                     store.graphs.isEmpty
-                        ? 'No jobs yet. Tell the chat below what you want done, e.g. "every Monday 8:00 find new job posts".'
-                        : 'Nothing planned. Tap ＋ or ask the chat to add a job for this day.',
+                        ? 'No tasks yet. Tell the chat below what you want done, e.g. "every Monday 8:00 find new job posts".'
+                        : 'Nothing planned. Tap ＋ or ask the chat to add a task for this day.',
                     style: TextStyle(color: C.muted, height: 1.4),
                   ),
                 ),
@@ -333,7 +333,7 @@ class _ThoughtTile extends StatelessWidget {
                     [
                       started ? 'Started' : 'Edited',
                       if (msgs > 0) '$msgs message${msgs == 1 ? '' : 's'}',
-                      if (jobs > 0) '→ $jobs job${jobs == 1 ? '' : 's'}',
+                      if (jobs > 0) '→ $jobs task${jobs == 1 ? '' : 's'}',
                     ].join(' · '),
                     style: TextStyle(fontSize: 12, color: C.muted),
                   ),
@@ -707,7 +707,7 @@ class _JobPanelState extends State<_JobPanel> {
                     icon: Icon(Icons.delete_outline, size: 18, color: C.bad),
                     label: Text('Delete', style: TextStyle(color: C.bad)),
                     onPressed: () async {
-                      final ok = await confirm(context, 'Delete "${g.title}"?', 'This removes the job and all its steps.');
+                      final ok = await confirm(context, 'Delete "${g.title}"?', 'This removes the task and all its steps.');
                       if (ok) {
                         AppFocus.graphId.value = null;
                         store.deleteGraph(g);

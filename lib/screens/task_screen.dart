@@ -182,7 +182,7 @@ class _TaskScreenState extends State<TaskScreen> {
       const SizedBox(height: 4),
       Text(
         switch (n.kind) {
-          TaskKind.root => 'The whole job. It runs all subtasks, then combines their results.',
+          TaskKind.root => 'The whole task. It runs all subtasks, then combines their results.',
           TaskKind.node => 'Runs its subtasks in order, then combines their results.',
           TaskKind.leaf => 'Does the work with its skills. Add a subtask to turn it into a node.',
         },

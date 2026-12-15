@@ -76,7 +76,7 @@ class _DoScreenState extends State<DoScreen> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
-                child: Text('Make A Job In Think Or Plan, Or Ask The Chat Below.',
+                child: Text('Make A Task In Think Or Plan, Or Ask The Chat Below.',
                     textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
               ),
             ),
@@ -306,7 +306,7 @@ class _Toolbox extends StatelessWidget {
         ),
       ]),
       if (used.isNotEmpty) ...[
-        Text('This job uses', style: TextStyle(fontSize: 12, color: C.muted)),
+        Text('This task uses', style: TextStyle(fontSize: 12, color: C.muted)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final s in used) chip(s)]),
         const SizedBox(height: 10),
@@ -353,7 +353,7 @@ class _StepCard extends StatelessWidget {
     final secs = n.startedAt == null ? 0 : DateTime.now().difference(n.startedAt!).inSeconds;
     final willSkip = run?.skipIds.contains(n.id) == true;
     final (String line, Color color) = isStuck
-        ? ('Stuck: it failed. Retry, skip it, or stop the job.', C.bad)
+        ? ('Stuck: it failed. Retry, skip it, or stop the task.', C.bad)
         : running
             ? (secs > 30 ? 'Working for ${secs}s — skip it if it seems stuck.' : 'Working… ${secs}s', C.amberText)
             : willSkip
@@ -398,13 +398,13 @@ class _StepCard extends StatelessWidget {
                   style: small,
                   onPressed: () => agent.run(graph, from: n),
                   icon: const Icon(Icons.play_arrow, size: 18),
-                  label: Text(n.kind == TaskKind.root ? 'Run Job' : 'Run Just This')),
+                  label: Text(n.kind == TaskKind.root ? 'Run Task' : 'Run Just This')),
             if (run != null)
               OutlinedButton.icon(
                   style: small.copyWith(foregroundColor: WidgetStateProperty.all(C.bad)),
                   onPressed: () => agent.stop(graph),
                   icon: const Icon(Icons.stop, size: 18),
-                  label: const Text('Stop Job')),
+                  label: const Text('Stop Task')),
             OutlinedButton.icon(style: small, onPressed: () => open(n), icon: const Icon(Icons.tune, size: 18), label: const Text('Details & Edit')),
           ]),
         ]),

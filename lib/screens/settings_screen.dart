@@ -892,7 +892,7 @@ class _BackgroundSectionState extends State<BackgroundSection> {
       return Card2(
         child: Row(children: [
           Expanded(
-            child: Text('Run scheduled jobs while the app is closed.',
+            child: Text('Run scheduled tasks while the app is closed.',
                 style: TextStyle(fontSize: 13, color: C.muted, height: 1.4)),
           ),
           const SizedBox(width: 8),
@@ -906,9 +906,9 @@ class _BackgroundSectionState extends State<BackgroundSection> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Run Jobs In The Background'),
+            title: const Text('Run Tasks In The Background'),
             subtitle: Text(
-              'Android wakes DotBot at each job\'s time, even when the app is closed. While a job runs, '
+              'Android wakes DotBot at each task\'s time, even when the app is closed. While a task runs, '
               'a notification shows it with Pause, Stop, Approve, Skip and Retry.',
               style: TextStyle(fontSize: 12, color: C.muted, height: 1.4),
             ),

@@ -148,7 +148,7 @@ class AppStore extends ChangeNotifier {
   Thought originThought(TaskGraph g, String request) {
     final t = Thought(title: g.title, messages: [
       ChatMsg('user', request),
-      ChatMsg('ai', 'Made the job "${g.title}".', graphId: g.id),
+      ChatMsg('ai', 'Made the task "${g.title}".', graphId: g.id),
     ]);
     thoughts.add(t);
     g.thoughtId = t.id;

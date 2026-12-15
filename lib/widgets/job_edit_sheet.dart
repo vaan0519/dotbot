@@ -5,14 +5,9 @@ import '../models.dart';
 import '../screens/task_screen.dart';
 import 'graph_view.dart';
 
-/// Opens the "Edit job" sheet: see the steps, tell the AI what to change, undo.
-Future<void> showJobEditSheet(BuildContext context, TaskGraph g) => showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: C.surface,
-      builder: (_) => JobEditSheet(g),
-    );
+/// Opens "Edit task" full screen: the graph, tell the AI what to change, undo.
+Future<void> showJobEditSheet(BuildContext context, TaskGraph g) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => JobEditSheet(g)));
 
 class JobEditSheet extends StatefulWidget {
   final TaskGraph g;
@@ -72,19 +67,24 @@ class _JobEditSheetState extends State<JobEditSheet> {
   @override
   Widget build(BuildContext context) {
     final running = agent.isRunning(g);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+    return Scaffold(
+      backgroundColor: C.bg,
+      appBar: AppBar(
+        backgroundColor: C.bg,
+        foregroundColor: C.text,
+        titleSpacing: 0,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Edit task', style: TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w600)),
+          Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.text)),
+        ]),
+      ),
+      body: SafeArea(
+        top: false,
         child: ListenableBuilder(
           listenable: store,
           builder: (context, _) => ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             children: [
-              Text('Edit job', style: TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(g.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.text)),
               if (running)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -96,7 +96,7 @@ class _JobEditSheetState extends State<JobEditSheet> {
               GraphView(
                 graph: g,
                 live: true,
-                maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.55,
                 onTap: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
                 onOpen: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
               ),

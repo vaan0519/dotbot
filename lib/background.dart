@@ -59,8 +59,8 @@ class Background {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'dotbot_runs',
-        channelName: 'Running jobs',
-        channelDescription: 'Shows while DotBot runs a job, with controls',
+        channelName: 'Running tasks',
+        channelDescription: 'Shows while DotBot runs a task, with controls',
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(showNotification: false, playSound: false),

@@ -134,7 +134,7 @@ Actions you can use (only these):
 {"do":"write_skill","description":"..."}
 {"do":"new_thought","title":"..."}
 Use the SELECTED job/task when the user says "this", "it" or "that". Use ids from the state exactly.
-Every action works from every screen: e.g. while a job runs in Run the user can add or edit other jobs, or skip/retry steps of the running one.''';
+In your replies call a job a "task" and its parts "steps" or "subtasks" (never "job"). Every action works from every screen: e.g. while a job runs in Run the user can add or edit other jobs, or skip/retry steps of the running one.''';
 
   String _system(int tab) {
     final role = switch (tab) {
@@ -266,7 +266,7 @@ Use "actions":[] when nothing should change.''';
       final g = store.graphOf(id) ??
           store.graphs.where((x) => x.title.toLowerCase() == id.toLowerCase()).firstOrNull ??
           store.graphOf(AppFocus.graphId.value);
-      if (g == null) throw Exception('which job?');
+      if (g == null) throw Exception('which task?');
       return g;
     }
 
@@ -313,16 +313,16 @@ Use "actions":[] when nothing should change.''';
           _runNow = false;
           agent.run(g);
           tabIndex.value = 2;
-          return ('Made "${g.title}" (${g.nodes.length} tasks) and started it', null);
+          return ('Made "${g.title}" (${g.nodes.length - 1} steps) and started it', null);
         }
         // Show it in Plan with its Edit sheet open.
         AppFocus.openEditFor = g.id;
         tabIndex.value = 1;
-        return ('Made "${g.title}" (${g.nodes.length} tasks)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
+        return ('Made "${g.title}" (${g.nodes.length - 1} steps)${when == null ? '' : ' for ${fmtDateTime(when)}'}', g.id);
       case 'edit_job':
         final g = job()!;
         await planner.edit(g, (a['change'] ?? '').toString());
-        return ('Changed "${g.title}" (${g.nodes.length} tasks now)', g.id);
+        return ('Changed "${g.title}" (${g.nodes.length - 1} steps now)', g.id);
       case 'schedule':
         final g = job()!;
         final when = _parseWhen(a['when']) ?? DateTime.now().add(const Duration(hours: 1));
@@ -450,7 +450,7 @@ Use "actions":[] when nothing should change.''';
     final g = store.graphOf(id) ??
         store.graphs.where((x) => x.title.toLowerCase() == id.toLowerCase()).firstOrNull ??
         store.graphOf(AppFocus.graphId.value);
-    if (g == null) return 'No job "$id".';
+    if (g == null) return 'No task "$id".';
     final tid = (a['task'] ?? '').toString();
     final one = g.nodes[tid] ?? g.nodes.values.where((n) => n.title.toLowerCase() == tid.toLowerCase()).firstOrNull;
     final b = StringBuffer('JOB ${g.id} "${g.title}"\n');
@@ -498,15 +498,15 @@ Use "actions":[] when nothing should change.''';
     final jobs = store.graphs.where((g) => g.schedule?.occursOn(d) == true && !agent.isRunning(g) && !_isDayRun(g)).toList()
       ..sort((a, b) =>
           (a.schedule!.next.hour * 60 + a.schedule!.next.minute).compareTo(b.schedule!.next.hour * 60 + b.schedule!.next.minute));
-    if (jobs.isEmpty) return 'No jobs on ${fmtDate(d)}';
+    if (jobs.isEmpty) return 'No tasks on ${fmtDate(d)}';
 
-    final title = 'All jobs · ${fmtDate(d)}';
+    final title = 'All tasks · ${fmtDate(d)}';
     for (final old in store.graphs.where((g) => g.title == title && !agent.isRunning(g)).toList()) {
       store.deleteGraph(old);
     }
     final root = TaskNode(
         title: title,
-        instructions: 'Run each of these jobs in order and sum up how they went: ${jobs.map((g) => g.title).join('; ')}');
+        instructions: 'Run each of these tasks in order and sum up how they went: ${jobs.map((g) => g.title).join('; ')}');
     final day0 = TaskGraph(rootId: root.id, nodes: {root.id: root});
     final maps = <TaskGraph, Map<String, String>>{}; // original job → (original node id → copy id)
     for (final g in jobs) {
@@ -566,10 +566,10 @@ Use "actions":[] when nothing should change.''';
       }
       store.changed();
     });
-    return 'Running ${jobs.length} job${jobs.length == 1 ? '' : 's'} for ${fmtDate(d)} as one tree';
+    return 'Running ${jobs.length} task${jobs.length == 1 ? '' : 's'} for ${fmtDate(d)} as one tree';
   }
 
-  static bool _isDayRun(TaskGraph g) => g.root.title.startsWith('All jobs · ');
+  static bool _isDayRun(TaskGraph g) => g.root.title.startsWith('All tasks · ') || g.root.title.startsWith('All jobs · ');
 
   bool _runNow = false;
   String _lastAsk = '';

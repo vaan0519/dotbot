@@ -483,7 +483,7 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
           child: _roundButton(Icons.center_focus_strong_outlined, 'Recentre', () => _tc.value = _home.clone()),
         ),
         if (widget.onEdit != null)
-          Positioned(left: 4, bottom: 4, child: _roundButton(Icons.edit_outlined, 'Edit job', widget.onEdit!)),
+          Positioned(left: 4, bottom: 4, child: _roundButton(Icons.edit_outlined, 'Edit task', widget.onEdit!)),
       ]),
     );
 
