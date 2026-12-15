@@ -449,7 +449,7 @@ class _TaskPageState extends State<TaskPage> {
       const SectionLabel('Quick'),
       const SizedBox(height: 8),
       Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final (label, when, r) in quick) _chip(label, Icons.bolt, C.accent, () => _setWhen(when, r)),
+        for (final (label, at0, r) in quick) _chip(label, Icons.bolt, C.accent, () => _setWhen(at0, r)),
         _chip('Pick…', Icons.edit_calendar_outlined, C.accent, _pickWhen),
       ]),
       const SizedBox(height: 16),
