@@ -160,8 +160,8 @@ class Agent extends ChangeNotifier {
       return true;
     }
 
-    // Children first, in order. A failed child stops its parent.
-    for (final c in g.children(n)) {
+    // Children first, in an order that keeps their constraints. A failed child stops its parent.
+    for (final c in g.runOrder(n)) {
       final ok = await _runNode(g, c, s);
       if (!ok) {
         n.status = TaskStatus.skipped;
@@ -264,9 +264,20 @@ class Agent extends ChangeNotifier {
     if (n.id != g.rootId) b.writeln('Overall goal: ${g.root.instructions.isEmpty ? g.root.title : g.root.instructions}');
     final p = g.nodes[n.parentId];
     if (p != null) {
-      for (final sib in g.children(p)) {
+      // Results of the earlier steps it waits for (directly or through others).
+      final need = <String>{};
+      void addDeps(TaskNode x) {
+        for (final d in g.depsOf(x)) {
+          if (need.add(d.id)) addDeps(d);
+        }
+      }
+
+      addDeps(n);
+      for (final sib in g.runOrder(p)) {
         if (sib.id == n.id) break;
-        if (sib.output.isNotEmpty) b.writeln('\nResult of "${sib.title}":\n${_clip(sib.output, 2500)}');
+        if (need.contains(sib.id) && sib.output.isNotEmpty) {
+          b.writeln('\nResult of "${sib.title}":\n${_clip(sib.output, 2500)}');
+        }
       }
     }
     for (final c in g.children(n)) {

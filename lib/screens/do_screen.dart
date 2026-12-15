@@ -170,9 +170,10 @@ class _DoScreenState extends State<DoScreen> {
         GraphView(
           graph: graph,
           live: true,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.5, // fixed: half the screen
+          maxHeight: MediaQuery.sizeOf(context).height * 0.56, // fixed: most of the screen
           selectedId: nodeId,
           onTap: (n) => AppFocus.nodeId.value = n.id == nodeId ? null : n.id,
+          onOpen: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: graph, node: n))),
           onEdit: () => showJobEditSheet(context, graph),
         ),
         const SizedBox(height: 8),

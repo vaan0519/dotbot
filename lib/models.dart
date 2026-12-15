@@ -136,6 +136,11 @@ class TaskNode {
   bool needsApproval;
   int retries;
 
+  /// Sibling tasks that must finish before this one (the DAG's constraints).
+  /// null = after the previous sibling (the default, a simple sequence);
+  /// [] = can start right away.
+  List<String>? after;
+
   // run state
   TaskStatus status;
   String output;
@@ -157,6 +162,7 @@ class TaskNode {
     List<String>? skillIds,
     this.needsApproval = false,
     this.retries = 1,
+    this.after,
     this.status = TaskStatus.idle,
     this.output = '',
     List<LogLine>? logs,
@@ -186,6 +192,7 @@ class TaskNode {
         'skillIds': skillIds,
         'needsApproval': needsApproval,
         'retries': retries,
+        if (after != null) 'after': after,
         'status': status.name,
         'output': output,
         'logs': logs.map((l) => l.toJson()).toList(),
@@ -205,6 +212,7 @@ class TaskNode {
         skillIds: List<String>.from(j['skillIds'] ?? const []),
         needsApproval: j['needsApproval'] == true,
         retries: (j['retries'] as num?)?.toInt() ?? 1,
+        after: j['after'] == null ? null : List<String>.from(j['after']),
         status: _enum(TaskStatus.values, j['status'], TaskStatus.idle),
         output: j['output'] ?? '',
         logs: ((j['logs'] as List?) ?? const []).map((e) => LogLine.fromJson(Map<String, dynamic>.from(e))).toList(),
@@ -333,6 +341,48 @@ class TaskGraph {
   String get title => root.title;
 
   List<TaskNode> children(TaskNode n) => n.childIds.map((id) => nodes[id]).whereType<TaskNode>().toList();
+
+  /// The sibling tasks [n] waits for (see [TaskNode.after]).
+  List<TaskNode> depsOf(TaskNode n) {
+    final p = nodes[n.parentId];
+    if (p == null) return const [];
+    if (n.after == null) {
+      final i = p.childIds.indexOf(n.id);
+      return i > 0 && nodes[p.childIds[i - 1]] != null ? [nodes[p.childIds[i - 1]]!] : const [];
+    }
+    return n.after!.where((id) => id != n.id && p.childIds.contains(id)).map((id) => nodes[id]!).toList();
+  }
+
+  /// [p]'s children in an order that respects their constraints
+  /// (stable: keeps the listed order where it can; ignores cycles).
+  List<TaskNode> runOrder(TaskNode p) {
+    final kids = children(p);
+    final done = <String>{};
+    final out = <TaskNode>[];
+    while (out.length < kids.length) {
+      final next = kids.firstWhere(
+        (k) => !done.contains(k.id) && depsOf(k).every((d) => done.contains(d.id)),
+        orElse: () => kids.firstWhere((k) => !done.contains(k.id)), // cycle: just go on
+      );
+      done.add(next.id);
+      out.add(next);
+    }
+    return out;
+  }
+
+  /// Column of each child in [p]'s DAG: 0 for tasks that can start right away,
+  /// otherwise one more than the latest task they wait for.
+  Map<String, int> layersOf(TaskNode p) {
+    final layer = <String, int>{};
+    for (final k in runOrder(p)) {
+      final ds = depsOf(k);
+      layer[k.id] = ds.isEmpty ? 0 : ds.map((d) => (layer[d.id] ?? 0) + 1).reduce((a, b) => a > b ? a : b);
+    }
+    return layer;
+  }
+
+  /// All leaf tasks under [n] (n itself if it is one).
+  List<TaskNode> leavesUnder(TaskNode n) => subtree(n).where((x) => x.childIds.isEmpty).toList();
 
   /// Depth-first order, parents before children.
   List<TaskNode> ordered() {

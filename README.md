@@ -6,7 +6,7 @@ DotBot combines three things:
 
 1. **Think** — a chat to brainstorm. The Brainstorm / Make task / Run now / Write skill chips just prefix your message.
 2. **Plan** (opens first) — a month calendar of jobs. Tap a day for its jobs; tap a job for a bottom panel with ▶ Run, 💭 Think (rethink the job in a new thought) and ⌃ details: schedule on/off, next run, repeat, last run, steps.
-3. **Run** — the job as a live bubble map (goal on top, steps below) with progress, logs, outputs, pause/stop and approvals, plus the **toolbox** of skills.
+3. **Run** — the job as a live DAG: a task's subtasks with arrows for what each needs first (tap a task to open its own subtasks, ‹ to go back, ⤢ to show every level, left-to-right or top-to-bottom); it follows the running step with progress, logs, outputs, pause/stop and approvals, plus the **toolbox** of skills.
 
 **One chat for everything.** The chat bar sits under every tab. Each message is sent with the whole app state as text (jobs, schedules, steps, thoughts, skills) plus what's on screen and selected. The AI answers with a reply and a list of actions (create/edit/schedule/run/stop/rethink/rename/delete a job, write a skill, …) that the app applies, with Undo for deletes. So from Run you can say "add a job for tomorrow 9:00 to check the weather", or select a job and say "rethink this".
 

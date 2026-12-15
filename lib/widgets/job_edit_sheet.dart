@@ -98,9 +98,10 @@ class _JobEditSheetState extends State<JobEditSheet> {
                 live: true,
                 maxHeight: MediaQuery.sizeOf(context).height * 0.5,
                 onTap: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
+                onOpen: (n) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TaskScreen(graph: g, node: n))),
               ),
               const SizedBox(height: 4),
-              Text('Tap a step to edit it yourself, or tell the AI below.', style: TextStyle(fontSize: 12, color: C.muted)),
+              Text('Tap a step to open its subtasks or edit it; hold to edit any step. Or tell the AI below.', style: TextStyle(fontSize: 12, color: C.muted)),
               const SizedBox(height: 14),
               // ---- tell the AI ----
               SizedBox(
